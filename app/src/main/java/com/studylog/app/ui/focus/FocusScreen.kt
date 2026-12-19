@@ -1,9 +1,14 @@
 package com.studylog.app.ui.focus
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +71,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -73,6 +79,8 @@ import androidx.compose.ui.unit.sp
 import com.studylog.app.data.local.entity.SubjectEntity
 import com.studylog.app.domain.DurationFormatter
 import com.studylog.app.domain.StreakInfo
+import com.studylog.app.domain.StudyQuote
+import com.studylog.app.domain.StudyQuotes
 import com.studylog.app.service.TimerMode
 import com.studylog.app.service.TimerPhase
 import com.studylog.app.service.TimerState
@@ -83,6 +91,7 @@ import com.studylog.app.ui.common.SubjectBannerImage
 import com.studylog.app.ui.common.SubjectBanners
 import com.studylog.app.ui.common.WallpaperBackdrop
 import com.studylog.app.ui.settings.SubjectBannerEditorDialog
+import com.studylog.app.ui.theme.FangSongFontFamily
 import com.studylog.app.ui.theme.LocalStudyThemeExtras
 import com.studylog.app.ui.theme.StudyLogTheme
 import com.studylog.app.ui.theme.ThemeConfig
@@ -878,7 +887,8 @@ fun ActiveFocusTimerScreen(
     onSkipBreak: () -> Unit,
     onFinishAndSave: (String) -> Unit,
     onDiscard: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialQuoteIndex: Int? = null
 ) {
     val corner = LocalStudyThemeExtras.current.cardCornerRadius
     val timer = state.timer
@@ -895,6 +905,10 @@ fun ActiveFocusTimerScreen(
     var showFinishDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var finishNote by remember { mutableStateOf("") }
+    var quoteIndex by remember(initialQuoteIndex) {
+        mutableIntStateOf(initialQuoteIndex ?: (0 until StudyQuotes.all.size).random())
+    }
+    val currentQuote = StudyQuotes.all[quoteIndex % StudyQuotes.all.size]
 
     Column(
         modifier = modifier
@@ -988,7 +1002,7 @@ fun ActiveFocusTimerScreen(
             }
         }
 
-        // === CENTER HERO ZONE (Expands to fill middle space so controls sit gracefully at the bottom!) ===
+        // === CENTER HERO ZONE (Timer Dial + Poetic FangSong Quote) ===
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -996,6 +1010,7 @@ fun ActiveFocusTimerScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -1010,7 +1025,7 @@ fun ActiveFocusTimerScreen(
                     accentColor = accent
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -1020,9 +1035,22 @@ fun ActiveFocusTimerScreen(
                         text = "今日累计 ${DurationFormatter.formatHuman(state.todayTotalSeconds)} · 目标 ${DurationFormatter.formatHuman(state.dailyGoalMinutes * 60L)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                     )
                 }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                // Curated Poetic / Literary Quote in FangSong (tap gently to cycle)
+                FangSongQuoteBlock(
+                    quote = currentQuote,
+                    onNextQuote = {
+                        quoteIndex = (quoteIndex + 1) % StudyQuotes.all.size
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                )
             }
         }
 
@@ -1226,6 +1254,63 @@ fun ActiveFocusTimerScreen(
     }
 }
 
+@Composable
+private fun FangSongQuoteBlock(
+    quote: StudyQuote,
+    onNextQuote: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = quote,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "fangSongQuote",
+        modifier = modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onNextQuote
+            )
+            .padding(vertical = 4.dp)
+    ) { item ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val isBilingual = !item.translation.isNullOrBlank()
+            Text(
+                text = item.text,
+                fontFamily = FangSongFontFamily,
+                fontSize = if (isBilingual) 15.sp else 17.sp,
+                lineHeight = if (isBilingual) 22.sp else 27.sp,
+                letterSpacing = if (isBilingual) 0.2.sp else 0.8.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+            )
+            if (isBilingual) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = item.translation!!,
+                    fontFamily = FangSongFontFamily,
+                    fontSize = 15.sp,
+                    lineHeight = 23.sp,
+                    letterSpacing = 0.6.sp,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                )
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+            Text(
+                text = "—— ${item.author}",
+                fontFamily = FangSongFontFamily,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.5.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
+            )
+        }
+    }
+}
+
 @Preview(showBackground = true, name = "Home - Horizontal Artwork Cards")
 @Composable
 fun FocusScreenPreview() {
@@ -1259,7 +1344,7 @@ fun FocusScreenPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Active Timer - Balanced Layout")
+@Preview(showBackground = true, name = "Active Timer - Chinese Poem (FangSong)")
 @Composable
 fun ActiveTimerScreenPreview() {
     val math = SubjectEntity(3, "高等数学", 0xFF3B82F6, "banner_art_starry")
@@ -1291,7 +1376,46 @@ fun ActiveTimerScreenPreview() {
                 onStartBreak = {},
                 onSkipBreak = {},
                 onFinishAndSave = {},
-                onDiscard = {}
+                onDiscard = {},
+                initialQuoteIndex = 1 // 陆游《秋夜读书》
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Active Timer - Bilingual Quote (FangSong)")
+@Composable
+fun ActiveTimerBilingualPreview() {
+    val eng = SubjectEntity(2, "英语阅读", 0xFF10B981, "banner_art_monet")
+    StudyLogTheme(config = ThemeConfig(preset = ThemePreset.DEEP_FOCUS, wallpaperType = WallpaperType.AURORA)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            WallpaperBackdrop()
+            ActiveFocusTimerScreen(
+                state = FocusUiState(
+                    timer = TimerState(
+                        mode = TimerMode.STOPWATCH,
+                        phase = TimerPhase.FOCUS,
+                        isRunning = true,
+                        subjectId = 2L,
+                        subjectName = "英语阅读",
+                        elapsedMillis = 38 * 60 * 1000L + 15_000L,
+                        targetDurationMillis = 0L
+                    ),
+                    subjects = listOf(eng),
+                    selectedSubject = eng,
+                    todayTotalSeconds = 5400L,
+                    dailyGoalMinutes = 120,
+                    streak = StreakInfo(7, 14, false, 20)
+                ),
+                onBackToHub = {},
+                onSelectMode = {},
+                onStartOrResume = {},
+                onPause = {},
+                onStartBreak = {},
+                onSkipBreak = {},
+                onFinishAndSave = {},
+                onDiscard = {},
+                initialQuoteIndex = 16 // Simone Weil bilingual quote
             )
         }
     }
