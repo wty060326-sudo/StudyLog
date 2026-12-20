@@ -135,12 +135,12 @@ private fun RingTimerVisual(
     )
 
     Box(
-        modifier = modifier.size(286.dp),
+        modifier = modifier.size(228.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(286.dp)) {
-            val strokePx = 14.dp.toPx()
-            val inset = strokePx / 2f + 16.dp.toPx()
+        Canvas(modifier = Modifier.size(228.dp)) {
+            val strokePx = 12.dp.toPx()
+            val inset = strokePx / 2f + 12.dp.toPx()
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             val topLeft = Offset(inset, inset)
             val center = Offset(size.width / 2f, size.height / 2f)
@@ -231,7 +231,7 @@ private fun RingTimerVisual(
             Text(
                 text = DurationFormatter.formatClock(displaySeconds),
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = if (displaySeconds >= 3600L) 44.sp else 54.sp
+                    fontSize = if (displaySeconds >= 3600L) 38.sp else 46.sp
                 ),
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -257,7 +257,7 @@ private fun MinimalTimerVisual(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 38.dp),
+                .padding(horizontal = 24.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
@@ -271,16 +271,16 @@ private fun MinimalTimerVisual(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = DurationFormatter.formatClock(displaySeconds),
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = if (displaySeconds >= 3600L) 54.sp else 68.sp,
+                    fontSize = if (displaySeconds >= 3600L) 48.sp else 60.sp,
                     fontWeight = FontWeight.ExtraBold
                 ),
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             SmoothProgressBar(
                 progress = progress.coerceIn(if (isRunning) 0.04f else 0f, 1f),
                 height = 7.dp,
@@ -350,8 +350,8 @@ private fun FlipTile(digits: String, label: String, accentColor: Color) {
     val extras = LocalStudyThemeExtras.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
-            modifier = Modifier.size(width = 84.dp, height = 98.dp),
-            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.size(width = 76.dp, height = 84.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = extras.cardAlpha),
             border = BorderStroke(
                 1.dp,
@@ -362,7 +362,7 @@ private fun FlipTile(digits: String, label: String, accentColor: Color) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = digits,
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 44.sp),
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 38.sp),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Box(

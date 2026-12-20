@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -914,10 +916,10 @@ fun ActiveFocusTimerScreen(
         modifier = modifier
             .fillMaxSize()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // === TOP ZONE: Back + Subject Mini Thumbnail Pill + Mode Switcher ===
+        // === TOP ZONE: Compact Navigation + Mode Switcher ===
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -928,7 +930,7 @@ fun ActiveFocusTimerScreen(
                 onClick = onBackToHub
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -946,14 +948,14 @@ fun ActiveFocusTimerScreen(
                 accentBorderColor = subjectColor
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                    modifier = Modifier.padding(start = 5.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SubjectBannerImage(
                         bannerKey = subject?.iconKey ?: "banner_anime_night",
                         subjectId = subject?.id ?: 0L,
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .clip(CircleShape)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -965,7 +967,7 @@ fun ActiveFocusTimerScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         PillTabBar(
             items = TimerMode.entries,
@@ -973,13 +975,15 @@ fun ActiveFocusTimerScreen(
             labelProvider = { it.label },
             onSelect = onSelectMode,
             enabled = !timer.isActive,
-            modifier = Modifier.fillMaxWidth(0.76f)
+            modifier = Modifier
+                .fillMaxWidth(0.74f)
+                .height(40.dp)
         )
 
         AnimatedVisibility(visible = timer.mode == TimerMode.POMODORO) {
             Row(
-                modifier = Modifier.padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val targetCycles = state.pomodoroCyclesTarget.coerceIn(2, 8)
@@ -988,7 +992,7 @@ fun ActiveFocusTimerScreen(
                     val isDone = idx < filled || (timer.completedPomodoroCycles > 0 && filled == 0 && timer.phase == TimerPhase.LONG_BREAK)
                     Box(
                         modifier = Modifier
-                            .size(if (isDone) 10.dp else 8.dp)
+                            .size(if (isDone) 9.dp else 7.dp)
                             .clip(CircleShape)
                             .background(if (isDone) accent else MaterialTheme.colorScheme.outlineVariant)
                     )
@@ -1002,18 +1006,17 @@ fun ActiveFocusTimerScreen(
             }
         }
 
-        // === CENTER HERO ZONE (Timer Dial + Poetic FangSong Quote) ===
-        Box(
+        // === CENTER HERO ZONE (Airy SpaceEvenly + scroll safety so long quotes NEVER clip!) ===
+        Column(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceEvenly
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 TimerVisualDisplay(
                     displaySeconds = timer.displaySeconds,
                     progress = timer.progress,
@@ -1025,7 +1028,7 @@ fun ActiveFocusTimerScreen(
                     accentColor = accent
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -1035,36 +1038,36 @@ fun ActiveFocusTimerScreen(
                         text = "今日累计 ${DurationFormatter.formatHuman(state.todayTotalSeconds)} · 目标 ${DurationFormatter.formatHuman(state.dailyGoalMinutes * 60L)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 4.dp)
                     )
                 }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                // Curated Poetic / Literary Quote in FangSong (tap gently to cycle)
-                FangSongQuoteBlock(
-                    quote = currentQuote,
-                    onNextQuote = {
-                        quoteIndex = (quoteIndex + 1) % StudyQuotes.all.size
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Curated Poetic / Literary Quote in FangSong (tap gently to cycle)
+            FangSongQuoteBlock(
+                quote = currentQuote,
+                onNextQuote = {
+                    quoteIndex = (quoteIndex + 1) % StudyQuotes.all.size
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+            )
         }
 
-        // === BOTTOM THUMB-REACH CONTROL DOCK (Zero awkward empty whitespace underneath!) ===
+        // === BOTTOM THUMB-REACH CONTROL DOCK (Sleek & compact to maximize center breathing room) ===
         GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
+                .padding(top = 4.dp, bottom = 4.dp),
             cornerRadius = corner
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 when {
@@ -1073,8 +1076,8 @@ fun ActiveFocusTimerScreen(
                             onClick = onStartOrResume,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp),
-                            shape = RoundedCornerShape(18.dp),
+                                .height(50.dp),
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = accent)
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -1089,14 +1092,14 @@ fun ActiveFocusTimerScreen(
                     timer.waitingForBreakStart -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             OutlinedButton(
                                 onClick = onSkipBreak,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp),
-                                shape = RoundedCornerShape(18.dp)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp)
                             ) {
                                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1106,8 +1109,8 @@ fun ActiveFocusTimerScreen(
                                 onClick = onStartBreak,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp),
-                                shape = RoundedCornerShape(18.dp),
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = accent)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -1120,14 +1123,14 @@ fun ActiveFocusTimerScreen(
                     timer.phase == TimerPhase.SHORT_BREAK || timer.phase == TimerPhase.LONG_BREAK -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             FilledTonalButton(
                                 onClick = { if (timer.isRunning) onPause() else onStartOrResume() },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp),
-                                shape = RoundedCornerShape(18.dp)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp)
                             ) {
                                 Icon(if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1137,8 +1140,8 @@ fun ActiveFocusTimerScreen(
                                 onClick = onSkipBreak,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp),
-                                shape = RoundedCornerShape(18.dp)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp)
                             ) {
                                 Icon(Icons.Rounded.SkipNext, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1150,14 +1153,14 @@ fun ActiveFocusTimerScreen(
                     else -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
                                 onClick = { if (timer.isRunning) onPause() else onStartOrResume() },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(56.dp),
-                                shape = RoundedCornerShape(18.dp),
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = accent)
                             ) {
                                 Icon(if (timer.isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
@@ -1172,8 +1175,8 @@ fun ActiveFocusTimerScreen(
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(56.dp),
-                                shape = RoundedCornerShape(18.dp)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp)
                             ) {
                                 Icon(Icons.Rounded.Stop, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -1181,15 +1184,27 @@ fun ActiveFocusTimerScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                        TextButton(
-                            onClick = { showDiscardDialog = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { showDiscardDialog = true }
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("放弃本次计时")
+                            Text(
+                                text = "放弃本次计时",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -1280,32 +1295,32 @@ private fun FangSongQuoteBlock(
             Text(
                 text = item.text,
                 fontFamily = FangSongFontFamily,
-                fontSize = if (isBilingual) 15.sp else 17.sp,
-                lineHeight = if (isBilingual) 22.sp else 27.sp,
-                letterSpacing = if (isBilingual) 0.2.sp else 0.8.sp,
+                fontSize = if (isBilingual) 14.sp else 16.5.sp,
+                lineHeight = if (isBilingual) 20.sp else 26.sp,
+                letterSpacing = if (isBilingual) 0.15.sp else 0.7.sp,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
             )
             if (isBilingual) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = item.translation!!,
                     fontFamily = FangSongFontFamily,
-                    fontSize = 15.sp,
-                    lineHeight = 23.sp,
-                    letterSpacing = 0.6.sp,
+                    fontSize = 14.5.sp,
+                    lineHeight = 21.sp,
+                    letterSpacing = 0.5.sp,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
                 )
             }
-            Spacer(modifier = Modifier.height(7.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "—— ${item.author}",
                 fontFamily = FangSongFontFamily,
-                fontSize = 12.5.sp,
-                letterSpacing = 0.5.sp,
+                fontSize = 12.sp,
+                letterSpacing = 0.4.sp,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
             )
         }
     }
@@ -1383,7 +1398,7 @@ fun ActiveTimerScreenPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Active Timer - Bilingual Quote (FangSong)")
+@Preview(showBackground = true, widthDp = 360, heightDp = 740, name = "Active Timer - Compact Longest Quote")
 @Composable
 fun ActiveTimerBilingualPreview() {
     val eng = SubjectEntity(2, "英语阅读", 0xFF10B981, "banner_art_monet")
@@ -1393,13 +1408,14 @@ fun ActiveTimerBilingualPreview() {
             ActiveFocusTimerScreen(
                 state = FocusUiState(
                     timer = TimerState(
-                        mode = TimerMode.STOPWATCH,
+                        mode = TimerMode.POMODORO,
                         phase = TimerPhase.FOCUS,
                         isRunning = true,
                         subjectId = 2L,
                         subjectName = "英语阅读",
-                        elapsedMillis = 38 * 60 * 1000L + 15_000L,
-                        targetDurationMillis = 0L
+                        elapsedMillis = 12 * 60 * 1000L,
+                        targetDurationMillis = 25 * 60 * 1000L,
+                        completedPomodoroCycles = 2
                     ),
                     subjects = listOf(eng),
                     selectedSubject = eng,
@@ -1415,7 +1431,7 @@ fun ActiveTimerBilingualPreview() {
                 onSkipBreak = {},
                 onFinishAndSave = {},
                 onDiscard = {},
-                initialQuoteIndex = 16 // Simone Weil bilingual quote
+                initialQuoteIndex = 20 // Rilke longest bilingual quote (stress test on compact 360x740dp!)
             )
         }
     }
