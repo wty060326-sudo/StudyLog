@@ -219,7 +219,6 @@ private fun StudyLogApp(container: com.studylog.app.di.AppContainer) {
                             manualInitialSubjectId = subjectId
                             showManualSheet = true
                         },
-                        onOpenThemeStudio = { showThemeStudio = true },
                         onQuickAddSubject = focusVm::quickAddSubject,
                         onUpdateSubject = focusVm::updateSubject,
                         onCountSessionsForSubject = focusVm::countSessionsForSubject,
@@ -257,7 +256,6 @@ private fun StudyLogApp(container: com.studylog.app.di.AppContainer) {
                         onResetCurrent = statsVm::resetToCurrent,
                         onSetCustomStart = statsVm::setCustomStartDate,
                         onSetCustomEnd = statsVm::setCustomEndDate,
-                        onSetCustomRange = statsVm::setCustomRange,
                         modifier = contentMod
                     )
 

@@ -15,8 +15,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 data class StatsUiState(
@@ -50,14 +53,24 @@ class StatsViewModel(
 
     private val periodFlow = MutableStateFlow(StatsPeriod.WEEK)
     private val anchorDateFlow = MutableStateFlow(LocalDate.now())
-    private val customRangeFlow = MutableStateFlow(LocalDate.now().minusDays(6) to LocalDate.now())
+    private val customEndFlow = MutableStateFlow(LocalDate.now())
+
+    // Persisted custom start date: always restores the user's last picked start date across sessions
+    private val customStartFlow = preferencesRepository.preferencesFlow
+        .map { prefs ->
+            prefs.customStatsStartEpochDay?.let { LocalDate.ofEpochDay(it) }
+                ?: LocalDate.now().minusDays(6)
+        }
+        .distinctUntilChanged()
 
     private val queryParamsFlow = combine(
         periodFlow,
         anchorDateFlow,
-        customRangeFlow
-    ) { period, anchor, (customStart, customEnd) ->
-        StatsQueryParams(period, anchor, customStart, customEnd)
+        customStartFlow,
+        customEndFlow
+    ) { period, anchor, savedStart, selectedEnd ->
+        val normalizedEnd = if (savedStart.isAfter(selectedEnd)) savedStart else selectedEnd
+        StatsQueryParams(period, anchor, savedStart, normalizedEnd)
     }
 
     private val periodSessionsFlow = queryParamsFlow.flatMapLatest { params ->
@@ -110,6 +123,13 @@ class StatsViewModel(
 
     fun selectPeriod(period: StatsPeriod) {
         periodFlow.value = period
+        if (period == StatsPeriod.CUSTOM) {
+            // Refresh end date to today whenever entering custom view if it fell behind start
+            val today = LocalDate.now()
+            if (customEndFlow.value.isBefore(today)) {
+                customEndFlow.value = today
+            }
+        }
     }
 
     fun shiftPeriod(delta: Long) {
@@ -126,19 +146,22 @@ class StatsViewModel(
     }
 
     fun setCustomStartDate(start: LocalDate) {
-        val currentEnd = customRangeFlow.value.second
-        val normalizedEnd = if (start.isAfter(currentEnd)) start else currentEnd
-        customRangeFlow.value = start to normalizedEnd
+        if (start.isAfter(customEndFlow.value)) {
+            customEndFlow.value = start
+        }
+        viewModelScope.launch {
+            preferencesRepository.setCustomStatsStartEpochDay(start.toEpochDay())
+        }
     }
 
     fun setCustomEndDate(end: LocalDate) {
-        val currentStart = customRangeFlow.value.first
-        val normalizedStart = if (end.isBefore(currentStart)) end else currentStart
-        customRangeFlow.value = normalizedStart to end
-    }
-
-    fun setCustomRange(start: LocalDate, end: LocalDate) {
-        customRangeFlow.value = if (start.isAfter(end)) end to start else start to end
+        customEndFlow.value = end
+        val currentStart = uiState.value.customStartDate
+        if (end.isBefore(currentStart)) {
+            viewModelScope.launch {
+                preferencesRepository.setCustomStatsStartEpochDay(end.toEpochDay())
+            }
+        }
     }
 
     class Factory(

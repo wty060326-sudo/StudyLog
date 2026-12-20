@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +27,6 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +71,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(
     state: StatsUiState,
@@ -83,7 +80,6 @@ fun StatsScreen(
     onResetCurrent: () -> Unit,
     onSetCustomStart: (LocalDate) -> Unit = {},
     onSetCustomEnd: (LocalDate) -> Unit = {},
-    onSetCustomRange: (LocalDate, LocalDate) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val corner = LocalStudyThemeExtras.current.cardCornerRadius
@@ -119,8 +115,7 @@ fun StatsScreen(
                         formatter = pickerFmt,
                         corner = corner,
                         onPickStart = { showStartDatePicker = true },
-                        onPickEnd = { showEndDatePicker = true },
-                        onQuickRange = onSetCustomRange
+                        onPickEnd = { showEndDatePicker = true }
                     )
                 } else {
                     Row(
@@ -388,7 +383,6 @@ fun StatsScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomDateRangeCard(
     startDate: LocalDate,
@@ -397,20 +391,8 @@ private fun CustomDateRangeCard(
     formatter: DateTimeFormatter,
     corner: androidx.compose.ui.unit.Dp,
     onPickStart: () -> Unit,
-    onPickEnd: () -> Unit,
-    onQuickRange: (LocalDate, LocalDate) -> Unit
+    onPickEnd: () -> Unit
 ) {
-    val today = remember { LocalDate.now() }
-    val presets = remember(today) {
-        listOf(
-            "近7天" to (today.minusDays(6) to today),
-            "近14天" to (today.minusDays(13) to today),
-            "近30天" to (today.minusDays(29) to today),
-            "近90天" to (today.minusDays(89) to today),
-            "今年" to (today.withDayOfYear(1) to today)
-        )
-    }
-
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = corner
@@ -422,7 +404,7 @@ private fun CustomDateRangeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "选择统计起止日期",
+                    text = "统计起止日期",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -460,22 +442,6 @@ private fun CustomDateRangeCard(
                     onClick = onPickEnd,
                     modifier = Modifier.weight(1f)
                 )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                presets.forEach { (label, range) ->
-                    val active = startDate == range.first && endDate == range.second
-                    FilterChip(
-                        selected = active,
-                        onClick = { onQuickRange(range.first, range.second) },
-                        label = { Text(label) }
-                    )
-                }
             }
         }
     }

@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -100,10 +99,6 @@ import com.studylog.app.ui.theme.ThemeConfig
 import com.studylog.app.ui.theme.ThemePreset
 import com.studylog.app.ui.theme.WallpaperType
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -116,7 +111,6 @@ fun FocusHomeScreen(
     onLaunchTimerForSubject: (SubjectEntity, TimerMode) -> Unit,
     onResumeActiveTimerView: () -> Unit,
     onOpenManualEntryForSubject: (Long?) -> Unit,
-    onOpenThemeStudio: () -> Unit,
     onQuickAddSubject: (String, Long, String) -> Unit,
     onUpdateSubject: (SubjectEntity) -> Unit,
     onCountSessionsForSubject: suspend (Long) -> Int,
@@ -125,18 +119,6 @@ fun FocusHomeScreen(
 ) {
     val scope = rememberCoroutineScope()
     val corner = LocalStudyThemeExtras.current.cardCornerRadius
-    val today = remember { LocalDate.now() }
-    val dateLabel = remember(today) {
-        today.format(DateTimeFormatter.ofPattern("M月d日 · EEEE", Locale.CHINESE))
-    }
-    val greeting = remember {
-        when (LocalTime.now().hour) {
-            in 5..11 -> "早安，开始今天的学习"
-            in 12..17 -> "午后专注时光"
-            in 18..22 -> "夜晚自习室"
-            else -> "深夜静心学习"
-        }
-    }
 
     var tappedSubject by remember { mutableStateOf<SubjectEntity?>(null) }
     var showCreateSubjectDialog by remember { mutableStateOf(false) }
@@ -146,70 +128,10 @@ fun FocusHomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 108.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Top Greeting Bar + Quick Wallpaper / Add Subject
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = greeting,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassCard(
-                        cornerRadius = 14.dp,
-                        onClick = onOpenThemeStudio
-                    ) {
-                        Box(
-                            modifier = Modifier.size(42.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = "壁纸与主题",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    GlassCard(
-                        cornerRadius = 14.dp,
-                        onClick = { showCreateSubjectDialog = true }
-                    ) {
-                        Box(
-                            modifier = Modifier.size(42.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "新建科目",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Hero Daily Summary Card
+        // 1. Hero Daily Summary Card
         item {
             HeroDailyDashboardCard(
                 todaySeconds = state.todayTotalSeconds,
@@ -219,7 +141,7 @@ fun FocusHomeScreen(
             )
         }
 
-        // 3. Active Background Timer Floating Banner
+        // 2. Active Background Timer Floating Banner (only shown while running in background)
         if (state.timer.isActive) {
             item {
                 val activeSubject = state.subjects.find { it.id == state.timer.subjectId }
@@ -286,30 +208,7 @@ fun FocusHomeScreen(
             }
         }
 
-        // 4. Section Header
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "我的学习科目",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Text(
-                        text = "点击任意卡片开始正向计时、番茄钟或补录",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // 5. Horizontal Stacked Artwork Subject Cards
+        // 3. Horizontal Stacked Artwork Subject Cards
         items(state.subjects, key = { it.id }) { subject ->
             val studiedToday = state.todaySubjectSeconds[subject.id] ?: 0L
             val isActiveThis = state.timer.isActive && state.timer.subjectId == subject.id
@@ -1349,7 +1248,6 @@ fun FocusScreenPreview() {
                 onLaunchTimerForSubject = { _, _ -> },
                 onResumeActiveTimerView = {},
                 onOpenManualEntryForSubject = {},
-                onOpenThemeStudio = {},
                 onQuickAddSubject = { _, _, _ -> },
                 onUpdateSubject = {},
                 onCountSessionsForSubject = { 0 },

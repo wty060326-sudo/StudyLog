@@ -63,7 +63,8 @@ data class UserPreferences(
     val dailyGoalMinutes: Int = 120,
     val pomodoro: PomodoroConfig = PomodoroConfig(),
     val reminder: ReminderConfig = ReminderConfig(),
-    val selectedSubjectId: Long = -1L
+    val selectedSubjectId: Long = -1L,
+    val customStatsStartEpochDay: Long? = null
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -101,6 +102,7 @@ class UserPreferencesRepository(private val context: Context) {
         val REMINDER_SKIP_IF_MET = booleanPreferencesKey("reminder_skip_if_met")
 
         val ACTIVE_TIMER_JSON = stringPreferencesKey("active_timer_json")
+        val CUSTOM_STATS_START_EPOCH_DAY = longPreferencesKey("custom_stats_start_epoch_day")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -139,7 +141,8 @@ class UserPreferencesRepository(private val context: Context) {
                 minute = (prefs[Keys.REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
                 skipIfGoalMet = prefs[Keys.REMINDER_SKIP_IF_MET] ?: true
             ),
-            selectedSubjectId = prefs[Keys.SELECTED_SUBJECT_ID] ?: -1L
+            selectedSubjectId = prefs[Keys.SELECTED_SUBJECT_ID] ?: -1L,
+            customStatsStartEpochDay = prefs[Keys.CUSTOM_STATS_START_EPOCH_DAY]
         )
     }
 
@@ -193,6 +196,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setSelectedSubjectId(subjectId: Long) {
         context.dataStore.edit { it[Keys.SELECTED_SUBJECT_ID] = subjectId }
+    }
+
+    suspend fun setCustomStatsStartEpochDay(epochDay: Long) {
+        context.dataStore.edit { it[Keys.CUSTOM_STATS_START_EPOCH_DAY] = epochDay }
     }
 
     suspend fun updatePomodoro(config: PomodoroConfig) {
