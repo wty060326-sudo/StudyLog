@@ -9,6 +9,7 @@ import com.studylog.app.data.local.entity.StudySessionWithSubject
 import com.studylog.app.data.local.entity.SubjectEntity
 import com.studylog.app.data.preferences.UserPreferencesRepository
 import com.studylog.app.data.repository.StudyRepository
+import com.studylog.app.domain.StudyAnalyticsCalculator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +31,7 @@ data class HistoryUiState(
     val sessions: List<StudySessionWithSubject> = emptyList(),
     val dayTotalSeconds: Long = 0L,
     val dailyGoalMinutes: Int = 120,
+    val currentStreakDays: Int = 0,
     val activeSubjects: List<SubjectEntity> = emptyList()
 )
 
@@ -52,17 +54,26 @@ class HistoryViewModel(
         repository.observeSessionsForDate(date)
     }
 
+    private val allDailyAndSubjectsFlow = combine(
+        repository.observeAllDailyDurations(),
+        repository.observeActiveSubjects()
+    ) { allDaily, subjects -> allDaily to subjects }
+
     val uiState: StateFlow<HistoryUiState> = combine(
         selectedDateFlow,
         weekRangeFlow,
         daySessionsFlow,
-        repository.observeActiveSubjects(),
+        allDailyAndSubjectsFlow,
         preferencesRepository.preferencesFlow
-    ) { date, weekDurations, sessions, subjects, prefs ->
+    ) { date, weekDurations, sessions, (allDaily, subjects), prefs ->
         val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val weekDates = (0 until 7).map { monday.plusDays(it.toLong()) }
         val totalsMap = weekDurations.associate { LocalDate.ofEpochDay(it.dateEpochDay) to it.totalSeconds }
         val dayTotal = sessions.sumOf { it.session.durationSeconds }
+        val streak = StudyAnalyticsCalculator.calculateStreak(
+            dailyDurations = allDaily,
+            dailyGoalMinutes = prefs.dailyGoalMinutes
+        ).currentStreakDays
 
         HistoryUiState(
             selectedDate = date,
@@ -71,6 +82,7 @@ class HistoryViewModel(
             sessions = sessions,
             dayTotalSeconds = dayTotal,
             dailyGoalMinutes = prefs.dailyGoalMinutes,
+            currentStreakDays = streak,
             activeSubjects = subjects
         )
     }.stateIn(

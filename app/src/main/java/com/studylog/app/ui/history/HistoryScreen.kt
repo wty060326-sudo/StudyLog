@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HistoryEdu
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,12 +81,14 @@ fun HistoryScreen(
     onJumpToday: () -> Unit,
     onRequestManualEntry: () -> Unit,
     onEditSession: (StudySessionEntity) -> Unit,
+    onNotify: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val corner = LocalStudyThemeExtras.current.cardCornerRadius
     val today = remember { LocalDate.now() }
     val titleFmt = remember { DateTimeFormatter.ofPattern("yyyy年M月d日") }
     var showCalendarDialog by remember { mutableStateOf(false) }
+    var showPosterExportDialog by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
@@ -170,36 +173,48 @@ fun HistoryScreen(
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                if (goalMet) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { showPosterExportDialog = true }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.CheckCircle,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "目标达成",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+                                        Icon(
+                                            Icons.Rounded.PhotoLibrary,
+                                            contentDescription = "导出每日总结图",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "导出图片",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
-                                Text(
-                                    text = "${state.sessions.size} 条学习记录",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (goalMet) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                    }
+                                    Text(
+                                        text = if (goalMet) "已达标 · ${state.sessions.size} 条记录" else "${state.sessions.size} 条学习记录",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
@@ -262,6 +277,18 @@ fun HistoryScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 18.dp, bottom = 92.dp)
+        )
+    }
+
+    if (showPosterExportDialog) {
+        DailyPosterExportDialog(
+            date = state.selectedDate,
+            totalSeconds = state.dayTotalSeconds,
+            dailyGoalMinutes = state.dailyGoalMinutes,
+            streakDays = state.currentStreakDays,
+            sessions = state.sessions,
+            onNotify = onNotify,
+            onDismiss = { showPosterExportDialog = false }
         )
     }
 

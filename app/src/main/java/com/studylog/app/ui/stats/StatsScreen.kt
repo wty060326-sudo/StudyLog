@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -56,9 +55,6 @@ import com.studylog.app.domain.StudyAnalyticsCalculator
 import com.studylog.app.domain.SubjectBreakdownItem
 import com.studylog.app.ui.common.GlassCard
 import com.studylog.app.ui.common.PillTabBar
-import com.studylog.app.ui.common.SmoothProgressBar
-import com.studylog.app.ui.common.SubjectBannerImage
-import com.studylog.app.ui.common.SubjectBanners
 import com.studylog.app.ui.common.WallpaperBackdrop
 import com.studylog.app.ui.theme.LocalStudyThemeExtras
 import com.studylog.app.ui.theme.StudyLogTheme
@@ -231,24 +227,25 @@ fun StatsScreen(
             }
         }
 
-        // Subject Breakdown + Donut Card
+        // Subject Breakdown Direct-Labeled Donut Card (no bottom legend)
         item {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = corner
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 18.dp)) {
                     Text(
                         text = "科目时间占比",
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     if (stats.subjectBreakdown.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
+                                .padding(vertical = 28.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -258,23 +255,10 @@ fun StatsScreen(
                             )
                         }
                     } else {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            SubjectDonutChart(
-                                breakdown = stats.subjectBreakdown,
-                                totalSeconds = stats.totalSeconds
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            stats.subjectBreakdown.forEach { item ->
-                                SubjectBreakdownRow(item = item)
-                            }
-                        }
+                        SubjectDonutChart(
+                            breakdown = stats.subjectBreakdown,
+                            totalSeconds = stats.totalSeconds
+                        )
                     }
                 }
             }
@@ -541,42 +525,35 @@ private fun KpiCard(
     }
 }
 
+@Preview(showBackground = true, name = "Stats - Direct Labeled Donut")
 @Composable
-private fun SubjectBreakdownRow(item: SubjectBreakdownItem) {
-    val subColor = Color(SubjectBanners.accentForKey(item.iconKey, item.colorArgb, item.subjectId))
-    val percent = (item.ratio * 100f).roundToInt()
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SubjectBannerImage(
-                bannerKey = item.iconKey,
-                subjectId = item.subjectId,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = item.subjectName,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = "${DurationFormatter.formatHuman(item.totalSeconds)} ($percent%)",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+fun StatsDonutOnlyPreview() {
+    StudyLogTheme(config = ThemeConfig(preset = ThemePreset.DEEP_FOCUS, wallpaperType = WallpaperType.AURORA)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            WallpaperBackdrop()
+            Column(modifier = Modifier.padding(18.dp)) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 18.dp)) {
+                        Text(
+                            text = "科目时间占比",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SubjectDonutChart(
+                            breakdown = listOf(
+                                SubjectBreakdownItem(1, "专业核心", 0xFF7C4DFF, "banner_anime_night", 18000L, 6, 0.36f),
+                                SubjectBreakdownItem(2, "高等数学", 0xFF3B82F6, "banner_art_starry", 12600L, 4, 0.25f),
+                                SubjectBreakdownItem(3, "英语阅读", 0xFF10B981, "banner_art_monet", 9000L, 3, 0.18f),
+                                SubjectBreakdownItem(4, "编程开发", 0xFF06B6D4, "banner_nature_lake", 6300L, 2, 0.13f),
+                                SubjectBreakdownItem(5, "阅读思考", 0xFFF59E0B, "banner_art_sunrise", 4100L, 2, 0.08f)
+                            ),
+                            totalSeconds = 50000L
+                        )
+                    }
+                }
+            }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        SmoothProgressBar(
-            progress = item.ratio.coerceIn(0f, 1f),
-            height = 6.dp,
-            startColor = subColor,
-            endColor = subColor.copy(alpha = 0.72f)
-        )
     }
 }
 

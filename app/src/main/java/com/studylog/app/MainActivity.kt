@@ -246,6 +246,9 @@ private fun StudyLogApp(container: com.studylog.app.di.AppContainer) {
                             manualInitialSubjectId = session.subjectId
                             showManualSheet = true
                         },
+                        onNotify = { msg ->
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
                         modifier = contentMod
                     )
 

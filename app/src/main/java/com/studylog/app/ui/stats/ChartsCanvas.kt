@@ -34,21 +34,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.studylog.app.domain.BarChartEntry
 import com.studylog.app.domain.DurationFormatter
 import com.studylog.app.domain.HeatmapDayCell
 import com.studylog.app.domain.SubjectBreakdownItem
+import com.studylog.app.ui.common.SubjectBanners
 import com.studylog.app.ui.theme.LocalStudyThemeExtras
 import java.time.format.DateTimeFormatter
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 @Composable
 fun StudyBarChart(
@@ -219,22 +228,140 @@ fun StudyBarChart(
     }
 }
 
+/**
+ * Resolves vertical positions for callout labels on one side of a pie/donut chart
+ * so labels stay cleanly separated and never overlap or clip out of bounds.
+ */
+internal fun resolveCalloutYPositions(
+    desiredYs: List<Float>,
+    minGap: Float,
+    minY: Float,
+    maxY: Float
+): List<Float> {
+    if (desiredYs.isEmpty()) return emptyList()
+    val ys = desiredYs.map { it.coerceIn(minY, maxY) }.toMutableList()
+    // Forward pass: push overlapping labels downward
+    for (i in 1 until ys.size) {
+        if (ys[i] < ys[i - 1] + minGap) {
+            ys[i] = ys[i - 1] + minGap
+        }
+    }
+    // Clamp bottom and pull upward if last label exceeded maxY
+    if (ys.last() > maxY) {
+        val overflow = ys.last() - maxY
+        ys[ys.lastIndex] = maxY
+        for (i in ys.lastIndex - 1 downTo 0) {
+            ys[i] = minOf(ys[i], ys[i + 1] - minGap)
+        }
+        if (ys.first() < minY && overflow > 0f) {
+            // Evenly distribute within [minY, maxY] as a guaranteed non-clipping fallback
+            val step = if (ys.size > 1) (maxY - minY) / (ys.size - 1) else 0f
+            for (i in ys.indices) {
+                ys[i] = minY + i * step
+            }
+        }
+    }
+    return ys
+}
+
+private data class SliceGeometry(
+    val item: SubjectBreakdownItem,
+    val color: Color,
+    val startAngle: Float,
+    val sweepAngle: Float,
+    val midAngleDeg: Float
+)
+
+private data class PendingCallout(
+    val slice: SliceGeometry,
+    val anchorX: Float,
+    val anchorY: Float,
+    val elbowX: Float,
+    val rawY: Float,
+    val isRight: Boolean
+)
+
 @Composable
 fun SubjectDonutChart(
     breakdown: List<SubjectBreakdownItem>,
     totalSeconds: Long,
     modifier: Modifier = Modifier
 ) {
-    val emptyRingColor = MaterialTheme.colorScheme.surfaceVariant
+    val extras = LocalStudyThemeExtras.current
+    val emptyRingColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val innerRimColor = if (extras.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.90f)
+    val centerFaceColor = if (extras.isDark) {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+    }
+
+    val textMeasurer = rememberTextMeasurer()
+    val nameStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold
+    )
+    val durationStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold
+    )
+    val centerLabelStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 10.5.sp
+    )
+    val totalHuman = remember(totalSeconds) {
+        if (totalSeconds >= 360000L) {
+            DurationFormatter.formatShortHours(totalSeconds)
+        } else {
+            DurationFormatter.formatHuman(totalSeconds)
+        }
+    }
+    val centerValueStyle = MaterialTheme.typography.titleMedium.copy(
+        fontSize = if (totalHuman.length >= 6) 13.sp else 14.5.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
+
+    val dynamicHeight = remember(breakdown.size) {
+        val maxPerSide = ((breakdown.size + 1) / 2).coerceAtLeast(3)
+        max(232, maxPerSide * 44 + 44).dp
+    }
+
     Box(
-        modifier = modifier.size(164.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(dynamicHeight),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(164.dp)) {
-            val strokePx = 22.dp.toPx()
-            val inset = strokePx / 2f + 4.dp.toPx()
-            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-            val topLeft = Offset(inset, inset)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(dynamicHeight)
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val strokePx = 16.5.dp.toPx()
+            val outerRadius = minOf(size.width * 0.185f, size.height * 0.31f, 58.dp.toPx())
+            val ringRadius = outerRadius - strokePx / 2f
+            val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+            val arcSize = Size(ringRadius * 2f, ringRadius * 2f)
+
+            // Soft outer halo & frosted center disk
+            drawCircle(
+                color = emptyRingColor.copy(alpha = 0.25f),
+                radius = outerRadius + 4.5.dp.toPx(),
+                center = center
+            )
+            drawCircle(
+                color = centerFaceColor,
+                radius = (outerRadius - strokePx - 2.dp.toPx()).coerceAtLeast(10f),
+                center = center
+            )
+            drawCircle(
+                color = innerRimColor,
+                radius = (outerRadius - strokePx - 2.dp.toPx()).coerceAtLeast(10f),
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
 
             if (breakdown.isEmpty() || totalSeconds <= 0L) {
                 drawArc(
@@ -242,42 +369,189 @@ fun SubjectDonutChart(
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
-                    topLeft = topLeft,
+                    topLeft = arcTopLeft,
                     size = arcSize,
                     style = Stroke(width = strokePx)
                 )
                 return@Canvas
             }
 
-            val gapDegrees = if (breakdown.size > 1) 3f else 0f
-            var startAngle = -90f
+            // 1. Build slice geometries and draw donut arcs
+            val gapDegrees = if (breakdown.size > 1) 2.8f else 0f
+            var cursorAngle = -90f
+            val slices = mutableListOf<SliceGeometry>()
+
             breakdown.forEach { item ->
-                val rawSweep = item.ratio * 360f
-                val sweep = (rawSweep - gapDegrees).coerceAtLeast(1.5f)
+                val rawSweep = (item.ratio * 360f).coerceAtLeast(0f)
+                val drawSweep = if (breakdown.size == 1) 360f else (rawSweep - gapDegrees).coerceAtLeast(2.2f)
+                val sliceColor = Color(SubjectBanners.accentForKey(item.iconKey, item.colorArgb, item.subjectId))
+                val midAngle = cursorAngle + rawSweep / 2f
+
                 drawArc(
-                    color = Color(item.colorArgb),
-                    startAngle = startAngle,
-                    sweepAngle = sweep,
+                    color = sliceColor,
+                    startAngle = cursorAngle + gapDegrees / 2f,
+                    sweepAngle = drawSweep,
                     useCenter = false,
-                    topLeft = topLeft,
+                    topLeft = arcTopLeft,
                     size = arcSize,
                     style = Stroke(width = strokePx, cap = StrokeCap.Butt)
                 )
-                startAngle += rawSweep
-            }
-        }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "总计",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                slices += SliceGeometry(
+                    item = item,
+                    color = sliceColor,
+                    startAngle = cursorAngle,
+                    sweepAngle = rawSweep,
+                    midAngleDeg = midAngle
+                )
+                cursorAngle += rawSweep
+            }
+
+            // 2. Draw crisp Center Total
+            val totalLabelMeasured = textMeasurer.measure("总计", centerLabelStyle)
+            val innerMaxWidth = ((outerRadius - strokePx - 5.dp.toPx()) * 1.92f).toInt().coerceAtLeast(40)
+            val totalValMeasured = textMeasurer.measure(
+                text = totalHuman,
+                style = centerValueStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                constraints = Constraints(maxWidth = innerMaxWidth)
             )
-            Text(
-                text = DurationFormatter.formatShortHours(totalSeconds),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
+            val blockHeight = totalLabelMeasured.size.height + 1.5.dp.toPx() + totalValMeasured.size.height
+            val labelY = center.y - blockHeight / 2f
+            drawText(
+                textLayoutResult = totalLabelMeasured,
+                color = onSurfaceVariant,
+                topLeft = Offset(center.x - totalLabelMeasured.size.width / 2f, labelY)
             )
+            drawText(
+                textLayoutResult = totalValMeasured,
+                color = onSurface,
+                topLeft = Offset(
+                    center.x - totalValMeasured.size.width / 2f,
+                    labelY + totalLabelMeasured.size.height + 1.5.dp.toPx()
+                )
+            )
+
+            // 3. Prepare left & right callouts with anti-collision vertical relaxation
+            val anchorRadius = outerRadius + 4.dp.toPx()
+            val elbowRadius = outerRadius + 12.dp.toPx()
+            val pendingLeft = mutableListOf<PendingCallout>()
+            val pendingRight = mutableListOf<PendingCallout>()
+
+            slices.forEach { slice ->
+                val rad = slice.midAngleDeg * PI / 180.0
+                val cosA = cos(rad).toFloat()
+                val sinA = sin(rad).toFloat()
+                val isRight = cosA >= 0f
+                val callout = PendingCallout(
+                    slice = slice,
+                    anchorX = center.x + anchorRadius * cosA,
+                    anchorY = center.y + anchorRadius * sinA,
+                    elbowX = center.x + elbowRadius * cosA,
+                    rawY = center.y + elbowRadius * sinA,
+                    isRight = isRight
+                )
+                if (isRight) pendingRight += callout else pendingLeft += callout
+            }
+
+            val labelGapPx = 36.dp.toPx()
+            val padY = 20.dp.toPx()
+            val labelZonePadding = 2.dp.toPx()
+            val rightTextStartX = center.x + outerRadius + 20.dp.toPx()
+            val leftTextEndX = center.x - outerRadius - 20.dp.toPx()
+            val maxRightWidth = (size.width - rightTextStartX - labelZonePadding).toInt().coerceAtLeast(56)
+            val maxLeftWidth = (leftTextEndX - labelZonePadding).toInt().coerceAtLeast(56)
+
+            fun drawSideCallouts(list: List<PendingCallout>, isRight: Boolean) {
+                if (list.isEmpty()) return
+                val sorted = list.sortedBy { it.rawY }
+                val resolvedYs = resolveCalloutYPositions(
+                    desiredYs = sorted.map { it.rawY },
+                    minGap = labelGapPx,
+                    minY = padY,
+                    maxY = (size.height - padY).coerceAtLeast(padY + 1f)
+                )
+
+                sorted.forEachIndexed { idx, c ->
+                    val targetY = resolvedYs[idx]
+                    val lineEndX = if (isRight) rightTextStartX - 5.dp.toPx() else leftTextEndX + 5.dp.toPx()
+                    val elbowXClamped = if (isRight) {
+                        max(c.elbowX, c.anchorX + 3.dp.toPx()).coerceAtMost(lineEndX - 5.dp.toPx())
+                    } else {
+                        minOf(c.elbowX, c.anchorX - 3.dp.toPx()).coerceAtLeast(lineEndX + 5.dp.toPx())
+                    }
+
+                    // Glowing dot on donut rim + crisp 2-segment leader polyline
+                    drawCircle(
+                        color = c.slice.color.copy(alpha = 0.26f),
+                        radius = 4.2.dp.toPx(),
+                        center = Offset(c.anchorX, c.anchorY)
+                    )
+                    drawCircle(
+                        color = c.slice.color,
+                        radius = 2.2.dp.toPx(),
+                        center = Offset(c.anchorX, c.anchorY)
+                    )
+
+                    val leaderPath = Path().apply {
+                        moveTo(c.anchorX, c.anchorY)
+                        lineTo(elbowXClamped, targetY)
+                        lineTo(lineEndX, targetY)
+                    }
+                    drawPath(
+                        path = leaderPath,
+                        color = c.slice.color.copy(alpha = 0.72f),
+                        style = Stroke(
+                            width = 1.3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                    drawCircle(
+                        color = c.slice.color.copy(alpha = 0.85f),
+                        radius = 1.6.dp.toPx(),
+                        center = Offset(lineEndX, targetY)
+                    )
+
+                    val maxW = if (isRight) maxRightWidth else maxLeftWidth
+                    val nameMeasured = textMeasurer.measure(
+                        text = c.slice.item.subjectName,
+                        style = nameStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = maxW)
+                    )
+                    val durText = DurationFormatter.formatHuman(c.slice.item.totalSeconds)
+                    val durMeasured = textMeasurer.measure(
+                        text = durText,
+                        style = durationStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = maxW)
+                    )
+
+                    val totalH = nameMeasured.size.height + 1.dp.toPx() + durMeasured.size.height
+                    val topY = targetY - totalH / 2f
+
+                    val nameX = if (isRight) rightTextStartX else (leftTextEndX - nameMeasured.size.width).coerceAtLeast(0f)
+                    val durX = if (isRight) rightTextStartX else (leftTextEndX - durMeasured.size.width).coerceAtLeast(0f)
+
+                    drawText(
+                        textLayoutResult = nameMeasured,
+                        color = onSurface,
+                        topLeft = Offset(nameX, topY)
+                    )
+                    drawText(
+                        textLayoutResult = durMeasured,
+                        color = c.slice.color,
+                        topLeft = Offset(durX, topY + nameMeasured.size.height + 1.dp.toPx())
+                    )
+                }
+            }
+
+            drawSideCallouts(pendingRight, isRight = true)
+            drawSideCallouts(pendingLeft, isRight = false)
         }
     }
 }
