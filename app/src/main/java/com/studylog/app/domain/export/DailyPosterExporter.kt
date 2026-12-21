@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -24,6 +25,7 @@ import com.studylog.app.data.local.entity.StudySessionWithSubject
 import com.studylog.app.domain.DurationFormatter
 import com.studylog.app.domain.StudyQuotes
 import com.studylog.app.ui.common.SubjectBanners
+import com.studylog.app.ui.stats.resolveCalloutYPositions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -33,7 +35,11 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class DailyPosterData(
     val date: LocalDate,
@@ -122,14 +128,16 @@ object DailyPosterExporter {
         }
 
         val perSessionHeight = 132f
-        val breakdownHeight = if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) 126f else 0f
+        val maxPieSideCount = ((subjectTotals.size + 1) / 2).coerceAtLeast(2)
+        val pieChartHeight = max(300f, maxPieSideCount * 92f + 64f)
+        val breakdownHeight = if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) pieChartHeight + 70f else 0f
         val sessionsBlockHeight = if (sortedSessions.isEmpty()) 176f else sortedSessions.size * perSessionHeight + 18f
         val mainQuoteHeight = wrappedMainLines.size * (if (quote.translation != null) 40f else 48f)
         val transQuoteHeight = if (wrappedTransLines.isNotEmpty()) 6f + wrappedTransLines.size * 42f else 0f
         val quoteBlockHeight = 56f + mainQuoteHeight + transQuoteHeight + 22f
 
         val contentEndY = cardOuterVerticalMargin + cardInnerPaddingY +
-            96f + 42f + 236f + 42f +
+            88f + 236f + 62f +
             breakdownHeight +
             32f + sessionsBlockHeight +
             quoteBlockHeight
@@ -180,39 +188,31 @@ object DailyPosterExporter {
         val contentRight = cardRect.right - cardInnerPaddingX
         var y = cardRect.top + cardInnerPaddingY
 
-        // 3. Top Brand Tag & Streak Pill
-        val brandPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = adjustAlpha(data.primaryColorArgb, 0.14f)
-        }
-        val brandTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = data.primaryColorArgb
-            textSize = 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val brandLabel = "学迹 · 每日学习总结"
-        val brandW = brandTextPaint.measureText(brandLabel)
-        canvas.drawRoundRect(RectF(contentLeft, y, contentLeft + brandW + 44f, y + 52f), 26f, 26f, brandPillPaint)
-        canvas.drawText(brandLabel, contentLeft + 22f, y + 36f, brandTextPaint)
-
-        if (data.streakDays > 0) {
-            val streakLabel = "连续打卡 ${data.streakDays} 天"
-            val streakW = brandTextPaint.measureText(streakLabel)
-            val sLeft = contentRight - streakW - 44f
-            canvas.drawRoundRect(RectF(sLeft, y, contentRight, y + 52f), 26f, 26f, brandPillPaint)
-            canvas.drawText(streakLabel, sLeft + 22f, y + 36f, brandTextPaint)
-        }
-
-        y += 96f
-
-        // Date Title
+        // 3. Clean Date Title + Right-Aligned Streak Pill (no redundant app brand badge)
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = titleColor
-            textSize = 44f
+            textSize = 42f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(data.date.format(dateFmt), contentLeft, y, datePaint)
+        canvas.drawText(data.date.format(dateFmt), contentLeft, y + 39f, datePaint)
 
-        y += 42f
+        if (data.streakDays > 0) {
+            val streakPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = adjustAlpha(data.primaryColorArgb, 0.14f)
+            }
+            val streakTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = data.primaryColorArgb
+                textSize = 26f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val streakLabel = "连续打卡 ${data.streakDays} 天"
+            val streakW = streakTextPaint.measureText(streakLabel)
+            val sLeft = contentRight - streakW - 44f
+            canvas.drawRoundRect(RectF(sLeft, y, contentRight, y + 50f), 25f, 25f, streakPillPaint)
+            canvas.drawText(streakLabel, sLeft + 22f, y + 34f, streakTextPaint)
+        }
+
+        y += 88f
 
         // 4. Hero Summary Box (Total Duration + Goal Ring)
         val heroRect = RectF(contentLeft, y, contentRight, y + 236f)
@@ -283,64 +283,34 @@ object DailyPosterExporter {
         }
         canvas.drawText("$pct%", ringCx, ringCy + 13f, pctPaint)
 
-        y = heroRect.bottom + 42f
+        y = heroRect.bottom + 62f
 
-        // 5. Subject Proportion Stacked Bar (if sessions exist)
-        if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) {
-            val barTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = mutedColor
-                textSize = 26f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-            canvas.drawText("科目时间分布", contentLeft, y, barTitlePaint)
-            y += 22f
-
-            val barHeight = 20f
-            val barRect = RectF(contentLeft, y, contentRight, y + barHeight)
-            val clipPath = android.graphics.Path().apply {
-                addRoundRect(barRect, 10f, 10f, android.graphics.Path.Direction.CW)
-            }
-            canvas.save()
-            canvas.clipPath(clipPath)
-            var cursorX = contentLeft
-            subjectTotals.forEachIndexed { idx, (_, colorInt, secs) ->
-                val w = if (idx == subjectTotals.lastIndex) {
-                    (contentRight - cursorX).coerceAtLeast(0f)
-                } else {
-                    (secs.toFloat() / data.totalSeconds.toFloat()) * contentWidth
-                }
-                val segPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorInt }
-                canvas.drawRect(cursorX, y, cursorX + w, y + barHeight, segPaint)
-                cursorX += w + 4f
-            }
-            canvas.restore()
-
-            y += barHeight + 34f
-            // Compact inline subject chips row (up to 4 top subjects)
-            val chipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = bodyColor
-                textSize = 24f
-            }
-            var chipX = contentLeft
-            subjectTotals.take(4).forEach { (name, colorInt, secs) ->
-                val text = "$name ${DurationFormatter.formatHuman(secs)}"
-                val textW = chipTextPaint.measureText(text)
-                if (chipX + 26f + textW <= contentRight) {
-                    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorInt }
-                    canvas.drawCircle(chipX + 8f, y - 8f, 8f, dotPaint)
-                    canvas.drawText(text, chipX + 24f, y, chipTextPaint)
-                    chipX += 24f + textW + 28f
-                }
-            }
-            y += 50f
-        }
-
-        // 6. Completed Study Content Timeline
         val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = titleColor
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
+
+        // 5. Subject Proportion Direct-Labeled Pie/Donut Chart (if sessions exist)
+        if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) {
+            canvas.drawText("科目时间分布", contentLeft, y, sectionPaint)
+            val chartTop = y + 18f
+            drawSubjectPieChart(
+                canvas = canvas,
+                subjectTotals = subjectTotals,
+                totalSeconds = data.totalSeconds,
+                contentLeft = contentLeft,
+                contentRight = contentRight,
+                chartTop = chartTop,
+                chartHeight = pieChartHeight,
+                isDarkStyle = data.isDarkStyle,
+                titleColor = titleColor,
+                mutedColor = mutedColor
+            )
+            y = chartTop + pieChartHeight + 52f
+        }
+
+        // 6. Completed Study Content Timeline
         canvas.drawText("当日完成明细", contentLeft, y, sectionPaint)
         y += 32f
 
@@ -500,6 +470,206 @@ object DailyPosterExporter {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }
+    }
+
+    private data class PosterPieSlice(
+        val name: String,
+        val colorInt: Int,
+        val seconds: Long,
+        val midAngleDeg: Float
+    )
+
+    private data class PosterPieCallout(
+        val slice: PosterPieSlice,
+        val anchorX: Float,
+        val anchorY: Float,
+        val elbowX: Float,
+        val rawY: Float
+    )
+
+    private fun drawSubjectPieChart(
+        canvas: Canvas,
+        subjectTotals: List<Triple<String, Int, Long>>,
+        totalSeconds: Long,
+        contentLeft: Float,
+        contentRight: Float,
+        chartTop: Float,
+        chartHeight: Float,
+        isDarkStyle: Boolean,
+        titleColor: Int,
+        mutedColor: Int
+    ) {
+        val cx = (contentLeft + contentRight) / 2f
+        val cy = chartTop + chartHeight / 2f
+        val outerRadius = 114f
+        val strokeW = 38f
+        val ringRadius = outerRadius - strokeW / 2f
+        val oval = RectF(cx - ringRadius, cy - ringRadius, cx + ringRadius, cy + ringRadius)
+
+        // Subtle outer halo + frosted inner disk
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isDarkStyle) 0x16FFFFFF else 0x0C3B2A7A
+        }
+        canvas.drawCircle(cx, cy, outerRadius + 10f, haloPaint)
+
+        val innerRadius = outerRadius - strokeW - 4f
+        val centerFacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isDarkStyle) 0xFF1D2338.toInt() else 0xFFF9F7FE.toInt()
+        }
+        canvas.drawCircle(cx, cy, innerRadius, centerFacePaint)
+
+        val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = if (isDarkStyle) 0x26FFFFFF else 0x141A162B
+        }
+        canvas.drawCircle(cx, cy, innerRadius, innerRimPaint)
+
+        // 1. Draw donut slices
+        val gapDeg = if (subjectTotals.size > 1) 3.0f else 0f
+        var cursorAngle = -90f
+        val slices = mutableListOf<PosterPieSlice>()
+
+        subjectTotals.forEach { (name, colorInt, secs) ->
+            val ratio = (secs.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+            val rawSweep = ratio * 360f
+            val drawSweep = if (subjectTotals.size == 1) 360f else (rawSweep - gapDeg).coerceAtLeast(2.4f)
+            val slicePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = strokeW
+                strokeCap = Paint.Cap.BUTT
+                color = colorInt
+            }
+            canvas.drawArc(oval, cursorAngle + gapDeg / 2f, drawSweep, false, slicePaint)
+            slices += PosterPieSlice(
+                name = name,
+                colorInt = colorInt,
+                seconds = secs,
+                midAngleDeg = cursorAngle + rawSweep / 2f
+            )
+            cursorAngle += rawSweep
+        }
+
+        // 2. Center summary ("专注科目 / N 项")
+        val centerTopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = mutedColor
+            textSize = 22f
+            textAlign = Paint.Align.CENTER
+        }
+        val centerValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = titleColor
+            textSize = 34f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText("专注科目", cx, cy - 8f, centerTopPaint)
+        canvas.drawText("${subjectTotals.size} 项", cx, cy + 32f, centerValPaint)
+
+        // 3. Direct-labeled callouts with anti-collision vertical relaxation
+        val anchorRadius = outerRadius + 10f
+        val elbowRadius = outerRadius + 28f
+        val pendingLeft = mutableListOf<PosterPieCallout>()
+        val pendingRight = mutableListOf<PosterPieCallout>()
+
+        slices.forEach { slice ->
+            val rad = slice.midAngleDeg * PI / 180.0
+            val cosA = cos(rad).toFloat()
+            val sinA = sin(rad).toFloat()
+            val callout = PosterPieCallout(
+                slice = slice,
+                anchorX = cx + anchorRadius * cosA,
+                anchorY = cy + anchorRadius * sinA,
+                elbowX = cx + elbowRadius * cosA,
+                rawY = cy + elbowRadius * sinA
+            )
+            if (cosA >= 0f) pendingRight += callout else pendingLeft += callout
+        }
+
+        val rightTextStartX = cx + outerRadius + 54f
+        val leftTextEndX = cx - outerRadius - 54f
+        val maxRightWidth = (contentRight - rightTextStartX).coerceAtLeast(100f)
+        val maxLeftWidth = (leftTextEndX - contentLeft).coerceAtLeast(100f)
+
+        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = titleColor
+            textSize = 28f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val durPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 24f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+
+        fun drawSide(list: List<PosterPieCallout>, isRight: Boolean) {
+            if (list.isEmpty()) return
+            val sorted = list.sortedBy { it.rawY }
+            val resolvedYs = resolveCalloutYPositions(
+                desiredYs = sorted.map { it.rawY },
+                minGap = 82f,
+                minY = chartTop + 36f,
+                maxY = chartTop + chartHeight - 36f
+            )
+
+            namePaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
+            durPaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
+            val textAnchorX = if (isRight) rightTextStartX else leftTextEndX
+            val maxW = if (isRight) maxRightWidth else maxLeftWidth
+
+            sorted.forEachIndexed { idx, c ->
+                val targetY = resolvedYs[idx]
+                val lineEndX = if (isRight) rightTextStartX - 14f else leftTextEndX + 14f
+                val elbowXClamped = if (isRight) {
+                    max(c.elbowX, c.anchorX + 8f).coerceAtMost(lineEndX - 14f)
+                } else {
+                    minOf(c.elbowX, c.anchorX - 8f).coerceAtLeast(lineEndX + 14f)
+                }
+
+                // Glowing rim dot + 2-segment leader polyline + endpoint dot
+                val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = adjustAlpha(c.slice.colorInt, 0.28f)
+                }
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = c.slice.colorInt
+                }
+                canvas.drawCircle(c.anchorX, c.anchorY, 9.5f, glowPaint)
+                canvas.drawCircle(c.anchorX, c.anchorY, 5f, dotPaint)
+
+                val leaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                    color = adjustAlpha(c.slice.colorInt, 0.78f)
+                }
+                val leaderPath = Path().apply {
+                    moveTo(c.anchorX, c.anchorY)
+                    lineTo(elbowXClamped, targetY)
+                    lineTo(lineEndX, targetY)
+                }
+                canvas.drawPath(leaderPath, leaderPaint)
+                canvas.drawCircle(lineEndX, targetY, 3.8f, dotPaint)
+
+                val displayName = ellipsizeText(c.slice.name, namePaint, maxW)
+                val displayDur = ellipsizeText(DurationFormatter.formatHuman(c.slice.seconds), durPaint, maxW)
+                durPaint.color = c.slice.colorInt
+
+                canvas.drawText(displayName, textAnchorX, targetY - 4f, namePaint)
+                canvas.drawText(displayDur, textAnchorX, targetY + 28f, durPaint)
+            }
+        }
+
+        drawSide(pendingRight, isRight = true)
+        drawSide(pendingLeft, isRight = false)
+    }
+
+    private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
+        if (paint.measureText(text) <= maxWidth) return text
+        val ellipsis = "…"
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + ellipsis) > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + ellipsis
     }
 
     private fun adjustAlpha(color: Int, factor: Float): Int {
