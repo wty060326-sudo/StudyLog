@@ -304,8 +304,7 @@ object DailyPosterExporter {
                 chartTop = chartTop,
                 chartHeight = pieChartHeight,
                 isDarkStyle = data.isDarkStyle,
-                titleColor = titleColor,
-                mutedColor = mutedColor
+                titleColor = titleColor
             )
             y = chartTop + pieChartHeight + 52f
         }
@@ -496,34 +495,22 @@ object DailyPosterExporter {
         chartTop: Float,
         chartHeight: Float,
         isDarkStyle: Boolean,
-        titleColor: Int,
-        mutedColor: Int
+        titleColor: Int
     ) {
         val cx = (contentLeft + contentRight) / 2f
         val cy = chartTop + chartHeight / 2f
         val outerRadius = 114f
-        val strokeW = 38f
+        val strokeW = 44f
         val ringRadius = outerRadius - strokeW / 2f
         val oval = RectF(cx - ringRadius, cy - ringRadius, cx + ringRadius, cy + ringRadius)
 
-        // Subtle outer halo + frosted inner disk
+        // Subtle outer halo ring for depth (keeping the donut center 100% pure card background)
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDarkStyle) 0x16FFFFFF else 0x0C3B2A7A
-        }
-        canvas.drawCircle(cx, cy, outerRadius + 10f, haloPaint)
-
-        val innerRadius = outerRadius - strokeW - 4f
-        val centerFacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDarkStyle) 0xFF1D2338.toInt() else 0xFFF9F7FE.toInt()
-        }
-        canvas.drawCircle(cx, cy, innerRadius, centerFacePaint)
-
-        val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = if (isDarkStyle) 0x26FFFFFF else 0x141A162B
+            strokeWidth = 10f
+            color = if (isDarkStyle) 0x18FFFFFF else 0x0E3B2A7A
         }
-        canvas.drawCircle(cx, cy, innerRadius, innerRimPaint)
+        canvas.drawCircle(cx, cy, outerRadius + 5f, haloPaint)
 
         // 1. Draw donut slices
         val gapDeg = if (subjectTotals.size > 1) 3.0f else 0f
@@ -550,22 +537,7 @@ object DailyPosterExporter {
             cursorAngle += rawSweep
         }
 
-        // 2. Center summary ("专注科目 / N 项")
-        val centerTopPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = mutedColor
-            textSize = 22f
-            textAlign = Paint.Align.CENTER
-        }
-        val centerValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = titleColor
-            textSize = 34f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        canvas.drawText("专注科目", cx, cy - 8f, centerTopPaint)
-        canvas.drawText("${subjectTotals.size} 项", cx, cy + 32f, centerValPaint)
-
-        // 3. Direct-labeled callouts with anti-collision vertical relaxation
+        // 2. Direct-labeled callouts with anti-collision vertical relaxation
         val anchorRadius = outerRadius + 10f
         val elbowRadius = outerRadius + 28f
         val pendingLeft = mutableListOf<PosterPieCallout>()

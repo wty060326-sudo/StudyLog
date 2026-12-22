@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.studylog.app.domain.CountdownItem
 import com.studylog.app.ui.theme.AppearanceMode
 import com.studylog.app.ui.theme.CardCornerStyle
 import com.studylog.app.ui.theme.ThemeConfig
@@ -64,7 +65,8 @@ data class UserPreferences(
     val pomodoro: PomodoroConfig = PomodoroConfig(),
     val reminder: ReminderConfig = ReminderConfig(),
     val selectedSubjectId: Long = -1L,
-    val customStatsStartEpochDay: Long? = null
+    val customStatsStartEpochDay: Long? = null,
+    val countdowns: List<CountdownItem> = emptyList()
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -103,6 +105,7 @@ class UserPreferencesRepository(private val context: Context) {
 
         val ACTIVE_TIMER_JSON = stringPreferencesKey("active_timer_json")
         val CUSTOM_STATS_START_EPOCH_DAY = longPreferencesKey("custom_stats_start_epoch_day")
+        val COUNTDOWNS_JSON = stringPreferencesKey("countdowns_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -142,7 +145,10 @@ class UserPreferencesRepository(private val context: Context) {
                 skipIfGoalMet = prefs[Keys.REMINDER_SKIP_IF_MET] ?: true
             ),
             selectedSubjectId = prefs[Keys.SELECTED_SUBJECT_ID] ?: -1L,
-            customStatsStartEpochDay = prefs[Keys.CUSTOM_STATS_START_EPOCH_DAY]
+            customStatsStartEpochDay = prefs[Keys.CUSTOM_STATS_START_EPOCH_DAY],
+            countdowns = prefs[Keys.COUNTDOWNS_JSON]?.let { raw ->
+                runCatching { json.decodeFromString<List<CountdownItem>>(raw) }.getOrNull()
+            } ?: emptyList()
         )
     }
 
@@ -200,6 +206,38 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setCustomStatsStartEpochDay(epochDay: Long) {
         context.dataStore.edit { it[Keys.CUSTOM_STATS_START_EPOCH_DAY] = epochDay }
+    }
+
+    suspend fun saveCountdowns(items: List<CountdownItem>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COUNTDOWNS_JSON] = json.encodeToString(items)
+        }
+    }
+
+    suspend fun upsertCountdown(item: CountdownItem) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.COUNTDOWNS_JSON]?.let { raw ->
+                runCatching { json.decodeFromString<List<CountdownItem>>(raw) }.getOrNull()
+            } ?: emptyList()
+            val clean = item.copy(title = item.title.trim())
+            val idx = current.indexOfFirst { it.id == clean.id }
+            val updated = if (idx >= 0) {
+                current.toMutableList().apply { set(idx, clean) }
+            } else {
+                current + clean
+            }
+            prefs[Keys.COUNTDOWNS_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun deleteCountdown(id: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.COUNTDOWNS_JSON]?.let { raw ->
+                runCatching { json.decodeFromString<List<CountdownItem>>(raw) }.getOrNull()
+            } ?: emptyList()
+            val updated = current.filterNot { it.id == id }
+            prefs[Keys.COUNTDOWNS_JSON] = json.encodeToString(updated)
+        }
     }
 
     suspend fun updatePomodoro(config: PomodoroConfig) {

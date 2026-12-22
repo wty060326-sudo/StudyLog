@@ -12,6 +12,7 @@ import com.studylog.app.data.preferences.UserPreferences
 import com.studylog.app.data.preferences.UserPreferencesRepository
 import com.studylog.app.data.repository.StudyRepository
 import com.studylog.app.data.wallpaper.WallpaperStorage
+import com.studylog.app.domain.CountdownItem
 import com.studylog.app.domain.backup.BackupManager
 import com.studylog.app.domain.backup.ParsedBackup
 import com.studylog.app.reminder.DailyReminderScheduler
@@ -211,6 +212,22 @@ class SettingsViewModel(
         }
     }
 
+    // --- Countdowns ---
+    fun upsertCountdown(item: CountdownItem) {
+        if (item.title.isBlank()) return
+        viewModelScope.launch {
+            preferencesRepository.upsertCountdown(item)
+            _messages.tryEmit("已保存倒计时「${item.title.trim()}」")
+        }
+    }
+
+    fun deleteCountdown(id: String) {
+        viewModelScope.launch {
+            preferencesRepository.deleteCountdown(id)
+            _messages.tryEmit("已删除倒计时")
+        }
+    }
+
     // --- Goal & Pomodoro ---
     fun setDailyGoalMinutes(minutes: Int) {
         viewModelScope.launch {
@@ -263,6 +280,7 @@ class SettingsViewModel(
                         preferencesRepository.updatePomodoro(prefs.pomodoro)
                         preferencesRepository.updateTheme { prefs.theme }
                         preferencesRepository.updateReminder(prefs.reminder)
+                        preferencesRepository.saveCountdowns(prefs.countdowns)
                         DailyReminderScheduler.sync(appContext, prefs.reminder)
                     }
                     _messages.tryEmit("已覆盖恢复 ${parsed.subjects.size} 个科目与 ${parsed.sessions.size} 条学习记录")

@@ -7,6 +7,7 @@ import com.studylog.app.data.local.entity.SubjectEntity
 import com.studylog.app.data.preferences.PomodoroConfig
 import com.studylog.app.data.preferences.ReminderConfig
 import com.studylog.app.data.preferences.UserPreferences
+import com.studylog.app.domain.CountdownItem
 import com.studylog.app.ui.theme.AppearanceMode
 import com.studylog.app.ui.theme.CardCornerStyle
 import com.studylog.app.ui.theme.ThemeConfig
@@ -83,7 +84,8 @@ data class SettingsBackupDto(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
-    val reminderSkipIfGoalMet: Boolean = true
+    val reminderSkipIfGoalMet: Boolean = true,
+    val countdowns: List<CountdownItem> = emptyList()
 )
 
 data class ParsedBackup(
@@ -160,7 +162,8 @@ object BackupManager {
                     reminderEnabled = prefs.reminder.enabled,
                     reminderHour = prefs.reminder.hour,
                     reminderMinute = prefs.reminder.minute,
-                    reminderSkipIfGoalMet = prefs.reminder.skipIfGoalMet
+                    reminderSkipIfGoalMet = prefs.reminder.skipIfGoalMet,
+                    countdowns = prefs.countdowns
                 )
             }
         )
@@ -235,7 +238,8 @@ object BackupManager {
                     hour = s.reminderHour.coerceIn(0, 23),
                     minute = s.reminderMinute.coerceIn(0, 59),
                     skipIfGoalMet = s.reminderSkipIfGoalMet
-                )
+                ),
+                countdowns = s.countdowns.filter { it.title.isNotBlank() }
             )
         }
 

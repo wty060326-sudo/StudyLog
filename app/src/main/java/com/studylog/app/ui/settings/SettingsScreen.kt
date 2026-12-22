@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.TableView
@@ -64,8 +65,12 @@ import com.studylog.app.data.local.entity.SubjectEntity
 import com.studylog.app.data.local.entity.SubjectIconKeys
 import com.studylog.app.data.preferences.PomodoroConfig
 import com.studylog.app.data.preferences.ReminderConfig
+import com.studylog.app.domain.CountdownCalculator
+import com.studylog.app.domain.CountdownItem
 import com.studylog.app.domain.DurationFormatter
 import com.studylog.app.domain.backup.ParsedBackup
+import com.studylog.app.ui.common.CountdownEditorDialog
+import com.studylog.app.ui.common.CountdownManagerSheet
 import com.studylog.app.ui.common.GlassCard
 import com.studylog.app.ui.common.WallpaperBackdrop
 import com.studylog.app.ui.theme.LocalStudyThemeExtras
@@ -98,6 +103,8 @@ fun SettingsScreen(
     onParseBackupJson: (String) -> Result<ParsedBackup>,
     onImportBackup: (ParsedBackup, Boolean) -> Unit,
     onNotifyMessage: (String) -> Unit,
+    onUpsertCountdown: (CountdownItem) -> Unit = {},
+    onDeleteCountdown: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -106,6 +113,8 @@ fun SettingsScreen(
     val prefs = state.preferences
 
     var showSubjectManager by remember { mutableStateOf(false) }
+    var showCountdownManager by remember { mutableStateOf(false) }
+    var showCreateCountdownDialog by remember { mutableStateOf(false) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<ParsedBackup?>(null) }
 
@@ -234,6 +243,32 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null)
                         },
                         onClick = { showSubjectManager = true }
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+
+                    val countdownSubtitle = when {
+                        prefs.countdowns.isEmpty() -> "未设置（点击填写距离 __ 还有 __ 天）"
+                        prefs.countdowns.size == 1 -> CountdownCalculator.formatSummarySentence(prefs.countdowns.first())
+                        else -> "${CountdownCalculator.formatSummarySentence(prefs.countdowns.first())} 等 ${prefs.countdowns.size} 项"
+                    }
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Flag,
+                        title = "目标倒计时",
+                        subtitle = countdownSubtitle,
+                        trailingContent = {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
+                        },
+                        onClick = {
+                            if (prefs.countdowns.isEmpty()) {
+                                showCreateCountdownDialog = true
+                            } else {
+                                showCountdownManager = true
+                            }
+                        }
                     )
             }
         }
@@ -474,6 +509,27 @@ fun SettingsScreen(
             onCountSessionsForSubject = onCountSessionsForSubject,
             onDeleteSubject = onDeleteSubject,
             onDismiss = { showSubjectManager = false }
+        )
+    }
+
+    if (showCreateCountdownDialog) {
+        CountdownEditorDialog(
+            initial = null,
+            onSave = { item ->
+                onUpsertCountdown(item)
+                showCreateCountdownDialog = false
+            },
+            onDelete = null,
+            onDismiss = { showCreateCountdownDialog = false }
+        )
+    }
+
+    if (showCountdownManager) {
+        CountdownManagerSheet(
+            countdowns = prefs.countdowns,
+            onUpsert = onUpsertCountdown,
+            onDelete = onDeleteCountdown,
+            onDismiss = { showCountdownManager = false }
         )
     }
 

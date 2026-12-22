@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.studylog.app.data.local.entity.SubjectEntity
 import com.studylog.app.data.preferences.UserPreferencesRepository
 import com.studylog.app.data.repository.StudyRepository
+import com.studylog.app.domain.CountdownItem
 import com.studylog.app.domain.StreakInfo
 import com.studylog.app.domain.StudyAnalyticsCalculator
 import com.studylog.app.service.TimerController
@@ -30,7 +31,8 @@ data class FocusUiState(
     val streak: StreakInfo = StreakInfo(0, 0, false, 0),
     val pomodoroFocusMinutes: Int = 25,
     val pomodoroShortBreakMinutes: Int = 5,
-    val pomodoroCyclesTarget: Int = 4
+    val pomodoroCyclesTarget: Int = 4,
+    val countdowns: List<CountdownItem> = emptyList()
 )
 
 class FocusViewModel(
@@ -81,7 +83,8 @@ class FocusViewModel(
             streak = streak,
             pomodoroFocusMinutes = prefs.pomodoro.focusMinutes,
             pomodoroShortBreakMinutes = prefs.pomodoro.shortBreakMinutes,
-            pomodoroCyclesTarget = prefs.pomodoro.cyclesBeforeLongBreak
+            pomodoroCyclesTarget = prefs.pomodoro.cyclesBeforeLongBreak,
+            countdowns = prefs.countdowns
         )
     }.stateIn(
         scope = viewModelScope,
@@ -132,6 +135,19 @@ class FocusViewModel(
         viewModelScope.launch {
             timerController.discardIfSubjectMatches(subjectId)
             repository.deleteSubjectAndSessions(subjectId)
+        }
+    }
+
+    fun upsertCountdown(item: CountdownItem) {
+        if (item.title.isBlank()) return
+        viewModelScope.launch {
+            preferencesRepository.upsertCountdown(item)
+        }
+    }
+
+    fun deleteCountdown(id: String) {
+        viewModelScope.launch {
+            preferencesRepository.deleteCountdown(id)
         }
     }
 

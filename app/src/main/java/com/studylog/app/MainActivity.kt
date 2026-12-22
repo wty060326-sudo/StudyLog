@@ -228,6 +228,18 @@ private fun StudyLogApp(container: com.studylog.app.di.AppContainer) {
                                 snackbarHostState.showSnackbar("已删除科目「${subject.name}」")
                             }
                         },
+                        onUpsertCountdown = { item ->
+                            focusVm.upsertCountdown(item)
+                            scope.launch {
+                                snackbarHostState.showSnackbar("已保存倒计时「${item.title}」")
+                            }
+                        },
+                        onDeleteCountdown = { id ->
+                            focusVm.deleteCountdown(id)
+                            scope.launch {
+                                snackbarHostState.showSnackbar("已删除倒计时")
+                            }
+                        },
                         modifier = contentMod
                     )
 
@@ -278,6 +290,8 @@ private fun StudyLogApp(container: com.studylog.app.di.AppContainer) {
                         onParseBackupJson = settingsVm::parseBackupJson,
                         onImportBackup = settingsVm::importBackup,
                         onNotifyMessage = settingsVm::notifyMessage,
+                        onUpsertCountdown = settingsVm::upsertCountdown,
+                        onDeleteCountdown = settingsVm::deleteCountdown,
                         modifier = contentMod
                     )
                 }

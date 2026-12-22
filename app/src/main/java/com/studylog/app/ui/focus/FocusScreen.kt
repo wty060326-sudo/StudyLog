@@ -78,6 +78,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.studylog.app.data.local.entity.SubjectEntity
+import com.studylog.app.domain.CountdownItem
 import com.studylog.app.domain.DurationFormatter
 import com.studylog.app.domain.StreakInfo
 import com.studylog.app.domain.StudyQuote
@@ -86,7 +87,10 @@ import com.studylog.app.service.TimerMode
 import com.studylog.app.service.TimerPhase
 import com.studylog.app.service.TimerState
 import com.studylog.app.ui.common.CircularGoalRing
+import com.studylog.app.ui.common.CountdownEditorDialog
+import com.studylog.app.ui.common.CountdownManagerSheet
 import com.studylog.app.ui.common.GlassCard
+import com.studylog.app.ui.common.HomeCountdownCard
 import com.studylog.app.ui.common.PillTabBar
 import com.studylog.app.ui.common.SubjectBannerImage
 import com.studylog.app.ui.common.SubjectBanners
@@ -99,6 +103,7 @@ import com.studylog.app.ui.theme.ThemeConfig
 import com.studylog.app.ui.theme.ThemePreset
 import com.studylog.app.ui.theme.WallpaperType
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /**
@@ -115,6 +120,8 @@ fun FocusHomeScreen(
     onUpdateSubject: (SubjectEntity) -> Unit,
     onCountSessionsForSubject: suspend (Long) -> Int,
     onDeleteSubject: (SubjectEntity) -> Unit,
+    onUpsertCountdown: (CountdownItem) -> Unit = {},
+    onDeleteCountdown: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -125,6 +132,8 @@ fun FocusHomeScreen(
     var editingSubject by remember { mutableStateOf<SubjectEntity?>(null) }
     var pendingDeleteSubject by remember { mutableStateOf<SubjectEntity?>(null) }
     var pendingDeleteSessionCount by remember { mutableIntStateOf(0) }
+    var showCreateCountdownDialog by remember { mutableStateOf(false) }
+    var showCountdownManager by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -137,8 +146,21 @@ fun FocusHomeScreen(
                 todaySeconds = state.todayTotalSeconds,
                 dailyGoalMinutes = state.dailyGoalMinutes,
                 streak = state.streak,
-                corner = corner
+                corner = corner,
+                showAddCountdownChip = state.countdowns.isEmpty(),
+                onAddCountdownClick = { showCreateCountdownDialog = true }
             )
+        }
+
+        // 1b. Optional User Countdown Card ("距离 __ 还有 __ 天")
+        if (state.countdowns.isNotEmpty()) {
+            item {
+                HomeCountdownCard(
+                    countdowns = state.countdowns,
+                    corner = corner,
+                    onClick = { showCountdownManager = true }
+                )
+            }
         }
 
         // 2. Active Background Timer Floating Banner (only shown while running in background)
@@ -356,6 +378,27 @@ fun FocusHomeScreen(
             }
         )
     }
+
+    if (showCreateCountdownDialog) {
+        CountdownEditorDialog(
+            initial = null,
+            onSave = { item ->
+                onUpsertCountdown(item)
+                showCreateCountdownDialog = false
+            },
+            onDelete = null,
+            onDismiss = { showCreateCountdownDialog = false }
+        )
+    }
+
+    if (showCountdownManager) {
+        CountdownManagerSheet(
+            countdowns = state.countdowns,
+            onUpsert = onUpsertCountdown,
+            onDelete = onDeleteCountdown,
+            onDismiss = { showCountdownManager = false }
+        )
+    }
 }
 
 @Composable
@@ -363,7 +406,9 @@ private fun HeroDailyDashboardCard(
     todaySeconds: Long,
     dailyGoalMinutes: Int,
     streak: StreakInfo,
-    corner: androidx.compose.ui.unit.Dp
+    corner: androidx.compose.ui.unit.Dp,
+    showAddCountdownChip: Boolean = false,
+    onAddCountdownClick: () -> Unit = {}
 ) {
     val goalSeconds = dailyGoalMinutes.coerceAtLeast(1) * 60L
     val progress = (todaySeconds.toFloat() / goalSeconds.toFloat()).coerceIn(0f, 1f)
@@ -390,13 +435,15 @@ private fun HeroDailyDashboardCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = "今日专注",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -417,6 +464,33 @@ private fun HeroDailyDashboardCard(
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary
                             )
+                        }
+                    }
+                    if (showAddCountdownChip) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable(onClick = onAddCountdownClick)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "添加倒计时",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text(
+                                    text = "倒计时",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -1243,7 +1317,14 @@ fun FocusScreenPreview() {
                     todaySubjectSeconds = mapOf(1L to 2700L, 2L to 1800L, 4L to 900L),
                     todayTotalSeconds = 5400L,
                     dailyGoalMinutes = 120,
-                    streak = StreakInfo(7, 14, false, 20)
+                    streak = StreakInfo(7, 14, false, 20),
+                    countdowns = listOf(
+                        CountdownItem(
+                            id = "preview-1",
+                            title = "考研初试",
+                            targetEpochDay = LocalDate.now().plusDays(120).toEpochDay()
+                        )
+                    )
                 ),
                 onLaunchTimerForSubject = { _, _ -> },
                 onResumeActiveTimerView = {},
