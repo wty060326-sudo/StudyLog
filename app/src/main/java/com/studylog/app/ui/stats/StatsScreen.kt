@@ -234,11 +234,25 @@ fun StatsScreen(
                 cornerRadius = corner
             ) {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 18.dp)) {
-                    Text(
-                        text = "科目时间占比",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "科目时间占比",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        if (stats.totalSeconds > 0L) {
+                            Text(
+                                text = "总计 ${DurationFormatter.formatHuman(stats.totalSeconds)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
 
                     if (stats.subjectBreakdown.isEmpty()) {
@@ -534,11 +548,23 @@ fun StatsDonutOnlyPreview() {
             Column(modifier = Modifier.padding(18.dp)) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 18.dp)) {
-                        Text(
-                            text = "科目时间占比",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "科目时间占比",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "总计 13小时53分",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                         SubjectDonutChart(
                             breakdown = listOf(

@@ -34,10 +34,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.drawText
@@ -51,10 +50,13 @@ import com.studylog.app.domain.BarChartEntry
 import com.studylog.app.domain.DurationFormatter
 import com.studylog.app.domain.HeatmapDayCell
 import com.studylog.app.domain.SubjectBreakdownItem
+import com.studylog.app.ui.common.PieChartStyle
+import com.studylog.app.ui.common.SliceGradientColors
 import com.studylog.app.ui.common.SubjectBanners
 import com.studylog.app.ui.theme.LocalStudyThemeExtras
 import java.time.format.DateTimeFormatter
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -266,18 +268,19 @@ internal fun resolveCalloutYPositions(
 
 private data class SliceGeometry(
     val item: SubjectBreakdownItem,
-    val color: Color,
+    val gradient: SliceGradientColors,
     val startAngle: Float,
     val sweepAngle: Float,
     val midAngleDeg: Float
 )
 
-private data class PendingCallout(
+private data class FloatingSlicePill(
     val slice: SliceGeometry,
-    val anchorX: Float,
-    val anchorY: Float,
-    val elbowX: Float,
-    val rawY: Float,
+    val rimX: Float,
+    val desiredY: Float,
+    val nameLayout: androidx.compose.ui.text.TextLayoutResult,
+    val durLayout: androidx.compose.ui.text.TextLayoutResult,
+    val pillWidth: Float,
     val isRight: Boolean
 )
 
@@ -288,43 +291,44 @@ fun SubjectDonutChart(
     modifier: Modifier = Modifier
 ) {
     val extras = LocalStudyThemeExtras.current
-    val emptyRingColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    val emptyPieColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     val onSurface = MaterialTheme.colorScheme.onSurface
-    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
-    val innerRimColor = if (extras.isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.90f)
-    val centerFaceColor = if (extras.isDark) {
-        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
+    val seamColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val pillBgColor = if (extras.isDark) {
+        Color(0xF01C233A)
     } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+        Color(0xFAFFFFFF)
     }
+    val pillBorderColor = if (extras.isDark) {
+        Color.White.copy(alpha = 0.16f)
+    } else {
+        Color(0x182A1E5C)
+    }
+    val shadowTint = if (extras.isDark) Color.Black.copy(alpha = 0.42f) else Color(0x222A1E5C)
 
     val textMeasurer = rememberTextMeasurer()
-    val nameStyle = MaterialTheme.typography.labelMedium.copy(
+    val insideNameStyle = MaterialTheme.typography.labelMedium.copy(
         fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        shadow = Shadow(color = Color(0x40000000), offset = Offset(0f, 1.5f), blurRadius = 4f)
+    )
+    val insideDurStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        shadow = Shadow(color = Color(0x38000000), offset = Offset(0f, 1f), blurRadius = 3f)
+    )
+    val pillNameStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 10.5.sp,
         fontWeight = FontWeight.Bold
     )
-    val durationStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-    val centerLabelStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 10.5.sp
-    )
-    val totalHuman = remember(totalSeconds) {
-        if (totalSeconds >= 360000L) {
-            DurationFormatter.formatShortHours(totalSeconds)
-        } else {
-            DurationFormatter.formatHuman(totalSeconds)
-        }
-    }
-    val centerValueStyle = MaterialTheme.typography.titleMedium.copy(
-        fontSize = if (totalHuman.length >= 6) 13.sp else 14.5.sp,
-        fontWeight = FontWeight.ExtraBold
+    val pillDurStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold
     )
 
     val dynamicHeight = remember(breakdown.size) {
         val maxPerSide = ((breakdown.size + 1) / 2).coerceAtLeast(3)
-        max(232, maxPerSide * 44 + 44).dp
+        max(236, maxPerSide * 34 + 124).dp
     }
 
     Box(
@@ -338,220 +342,276 @@ fun SubjectDonutChart(
                 .fillMaxWidth()
                 .height(dynamicHeight)
         ) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val strokePx = 16.5.dp.toPx()
-            val outerRadius = minOf(size.width * 0.185f, size.height * 0.31f, 58.dp.toPx())
-            val ringRadius = outerRadius - strokePx / 2f
-            val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
-            val arcSize = Size(ringRadius * 2f, ringRadius * 2f)
-
-            // Soft outer halo & frosted center disk
-            drawCircle(
-                color = emptyRingColor.copy(alpha = 0.25f),
-                radius = outerRadius + 4.5.dp.toPx(),
-                center = center
-            )
-            drawCircle(
-                color = centerFaceColor,
-                radius = (outerRadius - strokePx - 2.dp.toPx()).coerceAtLeast(10f),
-                center = center
-            )
-            drawCircle(
-                color = innerRimColor,
-                radius = (outerRadius - strokePx - 2.dp.toPx()).coerceAtLeast(10f),
-                center = center,
-                style = Stroke(width = 1.dp.toPx())
-            )
+            val baseCenter = Offset(size.width / 2f, size.height / 2f)
+            val radius = minOf(size.width * 0.275f, size.height * 0.37f, 86.dp.toPx())
 
             if (breakdown.isEmpty() || totalSeconds <= 0L) {
-                drawArc(
-                    color = emptyRingColor,
-                    startAngle = 0f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx)
+                drawCircle(
+                    color = emptyPieColor,
+                    radius = radius,
+                    center = baseCenter
                 )
                 return@Canvas
             }
 
-            // 1. Build slice geometries and draw donut arcs
-            val gapDegrees = if (breakdown.size > 1) 2.8f else 0f
-            var cursorAngle = -90f
-            val slices = mutableListOf<SliceGeometry>()
+            // Pre-classify slices to gently balance pie centerX if floating pills cluster on one side
+            val pillHeight = 24.dp.toPx()
+            val pillPadX = 7.5.dp.toPx()
+            val dotR = 2.8.dp.toPx()
+            val innerGap = 4.dp.toPx()
+            val maxPillW = (size.width * 0.44f).coerceAtLeast(98.dp.toPx())
+            val padEdge = 2.dp.toPx()
 
-            breakdown.forEach { item ->
-                val rawSweep = (item.ratio * 360f).coerceAtLeast(0f)
-                val drawSweep = if (breakdown.size == 1) 360f else (rawSweep - gapDegrees).coerceAtLeast(2.2f)
-                val sliceColor = Color(SubjectBanners.accentForKey(item.iconKey, item.colorArgb, item.subjectId))
-                val midAngle = cursorAngle + rawSweep / 2f
-
-                drawArc(
-                    color = sliceColor,
-                    startAngle = cursorAngle + gapDegrees / 2f,
-                    sweepAngle = drawSweep,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+            var previewAngle = -90f
+            var preLeftPills = 0
+            var preRightPills = 0
+            val preSlices = breakdown.map { item ->
+                val sweep = if (breakdown.size == 1) 360f else (item.ratio * 360f).coerceAtLeast(3.5f)
+                val midAngle = previewAngle + sweep / 2f
+                val rawAccent = SubjectBanners.accentForKey(item.iconKey, item.colorArgb, item.subjectId)
+                val grad = PieChartStyle.sliceGradient(rawAccent)
+                val durStr = DurationFormatter.formatHuman(item.totalSeconds)
+                val nameIn = textMeasurer.measure(
+                    text = item.subjectName,
+                    style = insideNameStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    constraints = Constraints(maxWidth = (radius * 1.15f).toInt().coerceAtLeast(40))
                 )
-
-                slices += SliceGeometry(
+                val durIn = textMeasurer.measure(
+                    text = durStr,
+                    style = insideDurStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    constraints = Constraints(maxWidth = (radius * 1.15f).toInt().coerceAtLeast(40))
+                )
+                val boxW = max(nameIn.size.width, durIn.size.width).toFloat()
+                val boxH = (nameIn.size.height + 1.dp.toPx() + durIn.size.height)
+                val insideOffset = PieChartStyle.findInsideLabelOffset(
+                    startAngleDeg = previewAngle,
+                    sweepAngleDeg = sweep,
+                    radius = radius,
+                    boxWidth = boxW,
+                    boxHeight = boxH
+                )
+                if (insideOffset == null) {
+                    val cosA = cos(midAngle * PI / 180.0).toFloat()
+                    if (cosA >= 0f) preRightPills++ else preLeftPills++
+                }
+                val slice = SliceGeometry(
                     item = item,
-                    color = sliceColor,
-                    startAngle = cursorAngle,
-                    sweepAngle = rawSweep,
+                    gradient = grad,
+                    startAngle = previewAngle,
+                    sweepAngle = sweep,
                     midAngleDeg = midAngle
                 )
-                cursorAngle += rawSweep
+                previewAngle += sweep
+                Triple(slice, insideOffset, Pair(nameIn, durIn))
             }
 
-            // 2. Draw crisp Center Total
-            val totalLabelMeasured = textMeasurer.measure("总计", centerLabelStyle)
-            val innerMaxWidth = ((outerRadius - strokePx - 5.dp.toPx()) * 1.92f).toInt().coerceAtLeast(40)
-            val totalValMeasured = textMeasurer.measure(
-                text = totalHuman,
-                style = centerValueStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                constraints = Constraints(maxWidth = innerMaxWidth)
-            )
-            val blockHeight = totalLabelMeasured.size.height + 1.5.dp.toPx() + totalValMeasured.size.height
-            val labelY = center.y - blockHeight / 2f
-            drawText(
-                textLayoutResult = totalLabelMeasured,
-                color = onSurfaceVariant,
-                topLeft = Offset(center.x - totalLabelMeasured.size.width / 2f, labelY)
-            )
-            drawText(
-                textLayoutResult = totalValMeasured,
-                color = onSurface,
-                topLeft = Offset(
-                    center.x - totalValMeasured.size.width / 2f,
-                    labelY + totalLabelMeasured.size.height + 1.5.dp.toPx()
-                )
+            // Nudge center away from the pill-heavy side so pills gently kiss the rim without crowding
+            val shiftX = when {
+                preLeftPills > preRightPills -> minOf(size.width * 0.085f, 24.dp.toPx())
+                preRightPills > preLeftPills -> -minOf(size.width * 0.085f, 24.dp.toPx())
+                else -> 0f
+            }
+            val center = Offset(baseCenter.x + shiftX, baseCenter.y)
+            val arcTopLeft = Offset(center.x - radius, center.y - radius)
+            val arcSize = Size(radius * 2f, radius * 2f)
+
+            // 1. Soft floating radial ambient shadow beneath the solid pie
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(shadowTint, Color.Transparent),
+                    center = Offset(center.x, center.y + 6.dp.toPx()),
+                    radius = radius * 1.15f
+                ),
+                radius = radius * 1.15f,
+                center = Offset(center.x, center.y + 6.dp.toPx())
             )
 
-            // 3. Prepare left & right callouts with anti-collision vertical relaxation
-            val anchorRadius = outerRadius + 4.dp.toPx()
-            val elbowRadius = outerRadius + 12.dp.toPx()
-            val pendingLeft = mutableListOf<PendingCallout>()
-            val pendingRight = mutableListOf<PendingCallout>()
-
-            slices.forEach { slice ->
+            // 2. Solid luminous 2-stop gradient wedges
+            preSlices.forEach { (slice, _, _) ->
                 val rad = slice.midAngleDeg * PI / 180.0
-                val cosA = cos(rad).toFloat()
-                val sinA = sin(rad).toFloat()
-                val isRight = cosA >= 0f
-                val callout = PendingCallout(
-                    slice = slice,
-                    anchorX = center.x + anchorRadius * cosA,
-                    anchorY = center.y + anchorRadius * sinA,
-                    elbowX = center.x + elbowRadius * cosA,
-                    rawY = center.y + elbowRadius * sinA,
-                    isRight = isRight
+                val startOffset = Offset(
+                    center.x - radius * 0.25f * cos(rad).toFloat(),
+                    center.y - radius * 0.25f * sin(rad).toFloat()
                 )
-                if (isRight) pendingRight += callout else pendingLeft += callout
+                val endOffset = Offset(
+                    center.x + radius * cos(rad).toFloat(),
+                    center.y + radius * sin(rad).toFloat()
+                )
+
+                drawArc(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(slice.gradient.startArgb), Color(slice.gradient.endArgb)),
+                        start = startOffset,
+                        end = endOffset
+                    ),
+                    startAngle = slice.startAngle,
+                    sweepAngle = slice.sweepAngle,
+                    useCenter = true,
+                    topLeft = arcTopLeft,
+                    size = arcSize
+                )
             }
 
-            val labelGapPx = 36.dp.toPx()
-            val padY = 20.dp.toPx()
-            val labelZonePadding = 2.dp.toPx()
-            val rightTextStartX = center.x + outerRadius + 20.dp.toPx()
-            val leftTextEndX = center.x - outerRadius - 20.dp.toPx()
-            val maxRightWidth = (size.width - rightTextStartX - labelZonePadding).toInt().coerceAtLeast(56)
-            val maxLeftWidth = (leftTextEndX - labelZonePadding).toInt().coerceAtLeast(56)
+            // 3. Crisp radial seams + subtle outer satin highlight
+            if (preSlices.size > 1) {
+                val seamPx = 2.2.dp.toPx()
+                preSlices.forEach { (slice, _, _) ->
+                    val rad = slice.startAngle * PI / 180.0
+                    drawLine(
+                        color = seamColor,
+                        start = center,
+                        end = Offset(
+                            center.x + (radius + 1.dp.toPx()) * cos(rad).toFloat(),
+                            center.y + (radius + 1.dp.toPx()) * sin(rad).toFloat()
+                        ),
+                        strokeWidth = seamPx,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            drawCircle(
+                color = Color.White.copy(alpha = if (extras.isDark) 0.18f else 0.35f),
+                radius = radius - 0.75.dp.toPx(),
+                center = center,
+                style = Stroke(width = 1.2.dp.toPx())
+            )
 
-            fun drawSideCallouts(list: List<PendingCallout>, isRight: Boolean) {
-                if (list.isEmpty()) return
-                val sorted = list.sortedBy { it.rawY }
+            // 4. Smart Direct Labeling: inside labels + rim-hugging frosted floating pills
+            val leftPills = mutableListOf<FloatingSlicePill>()
+            val rightPills = mutableListOf<FloatingSlicePill>()
+
+            preSlices.forEach { (slice, insideOffset, measuredPair) ->
+                val (nameIn, durIn) = measuredPair
+                val boxH = (nameIn.size.height + 1.dp.toPx() + durIn.size.height)
+
+                if (insideOffset != null) {
+                    val tx = center.x + insideOffset.first
+                    val ty = center.y + insideOffset.second
+                    val topY = ty - boxH / 2f
+                    drawText(
+                        textLayoutResult = nameIn,
+                        color = Color.White,
+                        topLeft = Offset(tx - nameIn.size.width / 2f, topY)
+                    )
+                    drawText(
+                        textLayoutResult = durIn,
+                        color = Color.White.copy(alpha = 0.92f),
+                        topLeft = Offset(tx - durIn.size.width / 2f, topY + nameIn.size.height + 1.dp.toPx())
+                    )
+                } else {
+                    val durStr = DurationFormatter.formatHuman(slice.item.totalSeconds)
+                    val rad = slice.midAngleDeg * PI / 180.0
+                    val cosA = cos(rad).toFloat()
+                    val sinA = sin(rad).toFloat()
+                    val isRight = cosA >= 0f
+                    val rimX = center.x + radius * cosA
+                    val desiredY = center.y + (radius + pillHeight * 0.25f) * sinA
+
+                    val nameOut = textMeasurer.measure(
+                        text = slice.item.subjectName,
+                        style = pillNameStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = (maxPillW * 0.50f).toInt().coerceAtLeast(36))
+                    )
+                    val durOut = textMeasurer.measure(
+                        text = durStr,
+                        style = pillDurStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = (maxPillW * 0.50f).toInt().coerceAtLeast(36))
+                    )
+                    val pillW = (pillPadX + dotR * 2f + innerGap + nameOut.size.width + innerGap + durOut.size.width + pillPadX)
+                        .coerceAtMost(maxPillW)
+
+                    val pill = FloatingSlicePill(
+                        slice = slice,
+                        rimX = rimX,
+                        desiredY = desiredY,
+                        nameLayout = nameOut,
+                        durLayout = durOut,
+                        pillWidth = pillW,
+                        isRight = isRight
+                    )
+                    if (isRight) rightPills += pill else leftPills += pill
+                }
+            }
+
+            fun drawFloatingPills(pills: List<FloatingSlicePill>, isRight: Boolean) {
+                if (pills.isEmpty()) return
+                val sorted = pills.sortedBy { it.desiredY }
                 val resolvedYs = resolveCalloutYPositions(
-                    desiredYs = sorted.map { it.rawY },
-                    minGap = labelGapPx,
-                    minY = padY,
-                    maxY = (size.height - padY).coerceAtLeast(padY + 1f)
+                    desiredYs = sorted.map { it.desiredY },
+                    minGap = pillHeight + 7.dp.toPx(),
+                    minY = pillHeight / 2f + 4.dp.toPx(),
+                    maxY = (size.height - pillHeight / 2f - 4.dp.toPx()).coerceAtLeast(pillHeight)
                 )
 
-                sorted.forEachIndexed { idx, c ->
-                    val targetY = resolvedYs[idx]
-                    val lineEndX = if (isRight) rightTextStartX - 5.dp.toPx() else leftTextEndX + 5.dp.toPx()
-                    val elbowXClamped = if (isRight) {
-                        max(c.elbowX, c.anchorX + 3.dp.toPx()).coerceAtMost(lineEndX - 5.dp.toPx())
+                sorted.forEachIndexed { idx, pill ->
+                    val py = resolvedYs[idx]
+                    val rawLeft = if (isRight) {
+                        val hugLeft = pill.rimX - pillHeight * 0.22f
+                        if (abs(py - center.y) < radius * 0.78f) max(hugLeft, center.x + radius * 0.84f) else hugLeft
                     } else {
-                        minOf(c.elbowX, c.anchorX - 3.dp.toPx()).coerceAtLeast(lineEndX + 5.dp.toPx())
+                        val hugRight = pill.rimX + pillHeight * 0.22f
+                        val safeRight = if (abs(py - center.y) < radius * 0.78f) minOf(hugRight, center.x - radius * 0.84f) else hugRight
+                        safeRight - pill.pillWidth
                     }
+                    val pLeft = rawLeft.coerceIn(padEdge, (size.width - padEdge - pill.pillWidth).coerceAtLeast(padEdge))
+                    val pTop = py - pillHeight / 2f
+                    val cornerR = CornerRadius(pillHeight / 2f, pillHeight / 2f)
 
-                    // Glowing dot on donut rim + crisp 2-segment leader polyline
+                    // Subtle pill shadow
+                    drawRoundRect(
+                        color = shadowTint.copy(alpha = if (extras.isDark) 0.45f else 0.16f),
+                        topLeft = Offset(pLeft, pTop + 2.dp.toPx()),
+                        size = Size(pill.pillWidth, pillHeight),
+                        cornerRadius = cornerR
+                    )
+                    // Frosted pill body + hairline border
+                    drawRoundRect(
+                        color = pillBgColor,
+                        topLeft = Offset(pLeft, pTop),
+                        size = Size(pill.pillWidth, pillHeight),
+                        cornerRadius = cornerR
+                    )
+                    drawRoundRect(
+                        color = pillBorderColor,
+                        topLeft = Offset(pLeft, pTop),
+                        size = Size(pill.pillWidth, pillHeight),
+                        cornerRadius = cornerR,
+                        style = Stroke(width = 0.9.dp.toPx())
+                    )
+
+                    val accentColor = Color(pill.slice.gradient.accentArgb)
+                    val dotCx = pLeft + pillPadX + dotR
                     drawCircle(
-                        color = c.slice.color.copy(alpha = 0.26f),
-                        radius = 4.2.dp.toPx(),
-                        center = Offset(c.anchorX, c.anchorY)
-                    )
-                    drawCircle(
-                        color = c.slice.color,
-                        radius = 2.2.dp.toPx(),
-                        center = Offset(c.anchorX, c.anchorY)
+                        color = accentColor,
+                        radius = dotR,
+                        center = Offset(dotCx, py)
                     )
 
-                    val leaderPath = Path().apply {
-                        moveTo(c.anchorX, c.anchorY)
-                        lineTo(elbowXClamped, targetY)
-                        lineTo(lineEndX, targetY)
-                    }
-                    drawPath(
-                        path = leaderPath,
-                        color = c.slice.color.copy(alpha = 0.72f),
-                        style = Stroke(
-                            width = 1.3.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-                    drawCircle(
-                        color = c.slice.color.copy(alpha = 0.85f),
-                        radius = 1.6.dp.toPx(),
-                        center = Offset(lineEndX, targetY)
-                    )
-
-                    val maxW = if (isRight) maxRightWidth else maxLeftWidth
-                    val nameMeasured = textMeasurer.measure(
-                        text = c.slice.item.subjectName,
-                        style = nameStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(maxWidth = maxW)
-                    )
-                    val durText = DurationFormatter.formatHuman(c.slice.item.totalSeconds)
-                    val durMeasured = textMeasurer.measure(
-                        text = durText,
-                        style = durationStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(maxWidth = maxW)
-                    )
-
-                    val totalH = nameMeasured.size.height + 1.dp.toPx() + durMeasured.size.height
-                    val topY = targetY - totalH / 2f
-
-                    val nameX = if (isRight) rightTextStartX else (leftTextEndX - nameMeasured.size.width).coerceAtLeast(0f)
-                    val durX = if (isRight) rightTextStartX else (leftTextEndX - durMeasured.size.width).coerceAtLeast(0f)
-
+                    val nameX = dotCx + dotR + innerGap
                     drawText(
-                        textLayoutResult = nameMeasured,
+                        textLayoutResult = pill.nameLayout,
                         color = onSurface,
-                        topLeft = Offset(nameX, topY)
+                        topLeft = Offset(nameX, py - pill.nameLayout.size.height / 2f)
                     )
+                    val durX = nameX + pill.nameLayout.size.width + innerGap
                     drawText(
-                        textLayoutResult = durMeasured,
-                        color = c.slice.color,
-                        topLeft = Offset(durX, topY + nameMeasured.size.height + 1.dp.toPx())
+                        textLayoutResult = pill.durLayout,
+                        color = accentColor,
+                        topLeft = Offset(durX, py - pill.durLayout.size.height / 2f)
                     )
                 }
             }
 
-            drawSideCallouts(pendingRight, isRight = true)
-            drawSideCallouts(pendingLeft, isRight = false)
+            drawFloatingPills(rightPills, isRight = true)
+            drawFloatingPills(leftPills, isRight = false)
         }
     }
 }

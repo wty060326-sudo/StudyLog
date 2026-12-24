@@ -285,3 +285,55 @@ fun DailyPosterPreview() {
         )
     }
 }
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 640, name = "Daily Export Poster - Skewed 93-7 Preview")
+@Composable
+fun DailyPosterSkewedPreview() {
+    val context = LocalContext.current
+    val day = LocalDate.of(2026, 12, 23)
+    val math = SubjectEntity(1, "数学", 0xFF0284C7, "banner_art_wave")
+    val eng = SubjectEntity(2, "英语", 0xFFD9534F, "banner_art_fuji")
+    val sampleSessions = listOf(
+        StudySessionWithSubject(
+            StudySessionEntity(1, 2, 1797984060000L, 1797985920000L, 1860L, day.toEpochDay(), SessionMode.STOPWATCH, note = "背单词"),
+            eng
+        ),
+        StudySessionWithSubject(
+            StudySessionEntity(2, 1, 1797987300000L, 1797991080000L, 3780L, day.toEpochDay(), SessionMode.STOPWATCH, note = "课后题"),
+            math
+        ),
+        StudySessionWithSubject(
+            StudySessionEntity(3, 1, 1797991380000L, 1797997320000L, 5940L, day.toEpochDay(), SessionMode.STOPWATCH, note = "1000题"),
+            math
+        ),
+        StudySessionWithSubject(
+            StudySessionEntity(4, 1, 1798013040000L, 1798028940000L, 15900L, day.toEpochDay(), SessionMode.STOPWATCH, note = "听课+做题"),
+            math
+        )
+    )
+    StudyLogTheme(config = ThemeConfig(preset = ThemePreset.LAVENDER_STAR)) {
+        val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
+        val secondaryArgb = MaterialTheme.colorScheme.secondary.toArgb()
+        val bmp = remember {
+            DailyPosterExporter.renderPosterBitmap(
+                context,
+                DailyPosterData(
+                    date = day,
+                    totalSeconds = 27480L,
+                    dailyGoalMinutes = 360,
+                    streakDays = 9,
+                    sessions = sampleSessions,
+                    isDarkStyle = false,
+                    primaryColorArgb = primaryArgb,
+                    secondaryColorArgb = secondaryArgb
+                )
+            )
+        }
+        Image(
+            bitmap = bmp.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
