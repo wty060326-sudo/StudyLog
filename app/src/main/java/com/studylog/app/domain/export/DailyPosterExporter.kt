@@ -131,7 +131,7 @@ object DailyPosterExporter {
 
         val perSessionHeight = 132f
         val maxPieSideCount = ((subjectTotals.size + 1) / 2).coerceAtLeast(2)
-        val pieChartHeight = max(424f, maxPieSideCount * 82f + 160f)
+        val pieChartHeight = max(416f, maxPieSideCount * 84f + 150f)
         val breakdownHeight = if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) pieChartHeight + 66f else 0f
         val sessionsBlockHeight = if (sortedSessions.isEmpty()) 176f else sortedSessions.size * perSessionHeight + 18f
         val mainQuoteHeight = wrappedMainLines.size * (if (quote.translation != null) 40f else 48f)
@@ -505,7 +505,7 @@ object DailyPosterExporter {
     ) {
         val cx = (contentLeft + contentRight) / 2f
         val cy = chartTop + chartHeight / 2f
-        val radius = 142f
+        val radius = 136f
         val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
 
         // 1. Soft floating elevation shadow behind the pie circle
@@ -574,24 +574,8 @@ object DailyPosterExporter {
         }
         canvas.drawCircle(cx, cy, radius - 1.5f, rimHighlightPaint)
 
-        // 4. Minimalist Direct Labeling (ZERO boxes, ZERO pill frames, ZERO protruding lines):
-        //    - Spacious wedges: clean crisp white text directly INSIDE the slice
-        //    - Narrow wedges: pure borderless 2-line typography hugging the outer circle contour
-        val insideNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 26f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setShadowLayer(6f, 0f, 2f, 0x38000000)
-        }
-        val insideDurPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xF2FFFFFF.toInt()
-            textSize = 22f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setShadowLayer(6f, 0f, 2f, 0x33000000)
-        }
-
+        // 4. Unified All-Outside Minimalist Typography (100% consistent: every slice labeled cleanly
+        //    outside the pie along its curved silhouette — ZERO mixed inside/outside, ZERO boxes/wires)
         val outerNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = titleColor
             textSize = 27f
@@ -602,36 +586,28 @@ object DailyPosterExporter {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
+        if (slices.size == 1) {
+            // Single subject: crisp centered label directly beneath the pie
+            val only = slices.first()
+            outerNamePaint.textAlign = Paint.Align.CENTER
+            outerDurPaint.textAlign = Paint.Align.CENTER
+            outerDurPaint.color = only.gradient.accentArgb
+            val labelY = cy + radius + 42f
+            canvas.drawText(ellipsizeText(only.name, outerNamePaint, contentRight - contentLeft), cx, labelY, outerNamePaint)
+            canvas.drawText(only.durationText, cx, labelY + 30f, outerDurPaint)
+            return
+        }
+
         val leftOuter = mutableListOf<PosterOuterLabel>()
         val rightOuter = mutableListOf<PosterOuterLabel>()
 
         slices.forEach { slice ->
-            val nameW = insideNamePaint.measureText(slice.name)
-            val durW = insideDurPaint.measureText(slice.durationText)
-            val boxW = max(nameW, durW)
-            val boxH = 52f
-
-            val insidePos = PieChartStyle.findInsideLabelOffset(
-                startAngleDeg = slice.startAngleDeg,
-                sweepAngleDeg = slice.sweepAngleDeg,
-                radius = radius,
-                boxWidth = boxW,
-                boxHeight = boxH
-            )
-
-            if (insidePos != null) {
-                val tx = cx + insidePos.first
-                val ty = cy + insidePos.second
-                canvas.drawText(slice.name, tx, ty - 4f, insideNamePaint)
-                canvas.drawText(slice.durationText, tx, ty + 25f, insideDurPaint)
-            } else {
-                val rad = slice.midAngleDeg * PI / 180.0
-                val cosA = cos(rad).toFloat()
-                val sinA = sin(rad).toFloat()
-                val desiredY = cy + (radius + 44f) * sinA
-                val item = PosterOuterLabel(slice, cosA, sinA, desiredY)
-                if (cosA >= 0f) rightOuter += item else leftOuter += item
-            }
+            val rad = slice.midAngleDeg * PI / 180.0
+            val cosA = cos(rad).toFloat()
+            val sinA = sin(rad).toFloat()
+            val desiredY = cy + (radius + 42f) * sinA
+            val item = PosterOuterLabel(slice, cosA, sinA, desiredY)
+            if (cosA >= 0f) rightOuter += item else leftOuter += item
         }
 
         fun drawBorderlessOuterLabels(list: List<PosterOuterLabel>, isRight: Boolean) {
@@ -639,7 +615,7 @@ object DailyPosterExporter {
             val sorted = list.sortedBy { it.desiredY }
             val resolvedYs = resolveCalloutYPositions(
                 desiredYs = sorted.map { it.desiredY },
-                minGap = 76f,
+                minGap = 78f,
                 minY = chartTop + 32f,
                 maxY = chartTop + chartHeight - 32f
             )
@@ -654,7 +630,6 @@ object DailyPosterExporter {
                 val py = resolvedYs[idx]
                 val boxTopY = py - textHalfH
                 val boxBotY = py + textHalfH
-                // Closest vertical distance from any line of the 2-line text block to pie center
                 val closestDy = when {
                     cy < boxTopY -> boxTopY - cy
                     cy > boxBotY -> cy - boxBotY
