@@ -64,8 +64,8 @@ object PieChartStyle {
         radius: Float,
         boxWidth: Float,
         boxHeight: Float,
-        rimPadding: Float = radius * 0.10f,
-        edgeAnglePaddingDeg: Float = 3.5f
+        rimPadding: Float = radius * 0.065f,
+        edgeAnglePaddingDeg: Float = 2.0f
     ): Pair<Float, Float>? {
         if (radius <= 0f || sweepAngleDeg <= 0f) return null
 
@@ -79,23 +79,23 @@ object PieChartStyle {
         }
 
         // Minimum sweep guard so tiny slivers never attempt cramped internal labels
-        if (sweepAngleDeg < 42f) return null
+        if (sweepAngleDeg < 40f) return null
 
         val midAngleDeg = startAngleDeg + sweepAngleDeg / 2f
         val midRad = midAngleDeg * PI / 180.0
         val cosM = cos(midRad).toFloat()
         val sinM = sin(midRad).toFloat()
 
-        // Candidate radial fractions tuned to feel visually centered inside the wedge
+        // Smooth radial candidates ordered from most visually balanced outward/inward
         val candidates = when {
-            sweepAngleDeg >= 260f -> floatArrayOf(0.24f, 0.34f, 0.42f, 0.15f)
-            sweepAngleDeg >= 200f -> floatArrayOf(0.36f, 0.44f, 0.28f)
-            sweepAngleDeg >= 130f -> floatArrayOf(0.48f, 0.54f, 0.42f)
-            else -> floatArrayOf(0.58f, 0.63f, 0.52f, 0.67f)
+            sweepAngleDeg >= 260f -> floatArrayOf(0.24f, 0.30f, 0.38f, 0.16f, 0.44f)
+            sweepAngleDeg >= 200f -> floatArrayOf(0.36f, 0.42f, 0.30f, 0.48f, 0.24f)
+            sweepAngleDeg >= 130f -> floatArrayOf(0.46f, 0.42f, 0.50f, 0.38f, 0.54f, 0.58f)
+            else -> floatArrayOf(0.58f, 0.62f, 0.54f, 0.66f, 0.50f, 0.70f)
         }
 
-        val halfW = boxWidth / 2f + radius * 0.03f
-        val halfH = boxHeight / 2f + radius * 0.03f
+        val halfW = boxWidth / 2f + radius * 0.015f
+        val halfH = boxHeight / 2f + radius * 0.015f
         val maxDist = (radius - rimPadding).coerceAtLeast(1f)
         val minAngle = edgeAnglePaddingDeg
         val maxAngle = sweepAngleDeg - edgeAnglePaddingDeg

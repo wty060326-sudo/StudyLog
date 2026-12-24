@@ -37,11 +37,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 data class DailyPosterData(
     val date: LocalDate,
@@ -131,7 +131,7 @@ object DailyPosterExporter {
 
         val perSessionHeight = 132f
         val maxPieSideCount = ((subjectTotals.size + 1) / 2).coerceAtLeast(2)
-        val pieChartHeight = max(368f, maxPieSideCount * 82f + 120f)
+        val pieChartHeight = max(424f, maxPieSideCount * 82f + 160f)
         val breakdownHeight = if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) pieChartHeight + 66f else 0f
         val sessionsBlockHeight = if (sortedSessions.isEmpty()) 176f else sortedSessions.size * perSessionHeight + 18f
         val mainQuoteHeight = wrappedMainLines.size * (if (quote.translation != null) 40f else 48f)
@@ -484,12 +484,11 @@ object DailyPosterExporter {
         val midAngleDeg: Float
     )
 
-    private data class PosterFloatingPill(
+    private data class PosterOuterLabel(
         val slice: PosterPieSlice,
-        val rimX: Float,
-        val desiredY: Float,
-        val pillWidth: Float,
-        val isRight: Boolean
+        val cosA: Float,
+        val sinA: Float,
+        val desiredY: Float
     )
 
     private fun drawSubjectPieChart(
@@ -506,7 +505,7 @@ object DailyPosterExporter {
     ) {
         val cx = (contentLeft + contentRight) / 2f
         val cy = chartTop + chartHeight / 2f
-        val radius = 148f
+        val radius = 142f
         val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
 
         // 1. Soft floating elevation shadow behind the pie circle
@@ -575,47 +574,42 @@ object DailyPosterExporter {
         }
         canvas.drawCircle(cx, cy, radius - 1.5f, rimHighlightPaint)
 
-        // 4. Smart Direct Labeling:
-        //    - Spacious wedges: crisp white text directly INSIDE the slice (ZERO wires)
-        //    - Narrow wedges: sleek elevated frosted floating pill hugging the outer rim (ZERO wires)
+        // 4. Minimalist Direct Labeling (ZERO boxes, ZERO pill frames, ZERO protruding lines):
+        //    - Spacious wedges: clean crisp white text directly INSIDE the slice
+        //    - Narrow wedges: pure borderless 2-line typography hugging the outer circle contour
         val insideNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 29f
+            textSize = 26f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setShadowLayer(6f, 0f, 2f, 0x38000000)
         }
         val insideDurPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xF0FFFFFF.toInt()
-            textSize = 24f
+            color = 0xF2FFFFFF.toInt()
+            textSize = 22f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setShadowLayer(6f, 0f, 2f, 0x33000000)
         }
 
-        val pillNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val outerNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = titleColor
-            textSize = 25f
+            textSize = 27f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val pillDurPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val outerDurPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
-        val pillHeight = 54f
-        val pillPadX = 18f
-        val dotRadius = 6.5f
-        val maxPillWidth = ((contentRight - contentLeft) * 0.44f).coerceAtLeast(180f)
-
-        val leftPills = mutableListOf<PosterFloatingPill>()
-        val rightPills = mutableListOf<PosterFloatingPill>()
+        val leftOuter = mutableListOf<PosterOuterLabel>()
+        val rightOuter = mutableListOf<PosterOuterLabel>()
 
         slices.forEach { slice ->
             val nameW = insideNamePaint.measureText(slice.name)
             val durW = insideDurPaint.measureText(slice.durationText)
             val boxW = max(nameW, durW)
-            val boxH = 60f
+            val boxH = 52f
 
             val insidePos = PieChartStyle.findInsideLabelOffset(
                 startAngleDeg = slice.startAngleDeg,
@@ -629,85 +623,68 @@ object DailyPosterExporter {
                 val tx = cx + insidePos.first
                 val ty = cy + insidePos.second
                 canvas.drawText(slice.name, tx, ty - 4f, insideNamePaint)
-                canvas.drawText(slice.durationText, tx, ty + 28f, insideDurPaint)
+                canvas.drawText(slice.durationText, tx, ty + 25f, insideDurPaint)
             } else {
                 val rad = slice.midAngleDeg * PI / 180.0
                 val cosA = cos(rad).toFloat()
                 val sinA = sin(rad).toFloat()
-                val isRight = cosA >= 0f
-                val rimX = cx + radius * cosA
-                val desiredY = cy + (radius + pillHeight * 0.28f) * sinA
-
-                val displayName = ellipsizeText(slice.name, pillNamePaint, maxPillWidth * 0.52f)
-                val pNameW = pillNamePaint.measureText(displayName)
-                val pDurW = pillDurPaint.measureText(slice.durationText)
-                val pillW = (pillPadX + dotRadius * 2f + 10f + pNameW + 10f + pDurW + pillPadX)
-                    .coerceAtMost(maxPillWidth)
-
-                val pill = PosterFloatingPill(
-                    slice = slice.copy(name = displayName),
-                    rimX = rimX,
-                    desiredY = desiredY,
-                    pillWidth = pillW,
-                    isRight = isRight
-                )
-                if (isRight) rightPills += pill else leftPills += pill
+                val desiredY = cy + (radius + 44f) * sinA
+                val item = PosterOuterLabel(slice, cosA, sinA, desiredY)
+                if (cosA >= 0f) rightOuter += item else leftOuter += item
             }
         }
 
-        val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDarkStyle) 0xF0222942.toInt() else 0xFAFFFFFF.toInt()
-            setShadowLayer(18f, 0f, 6f, if (isDarkStyle) 0x66000000 else 0x242A1E5C)
-        }
-        val pillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = if (isDarkStyle) 0x2EFFFFFF else 0x162A1E5C
-        }
-
-        fun drawFloatingPills(pills: List<PosterFloatingPill>, isRight: Boolean) {
-            if (pills.isEmpty()) return
-            val sorted = pills.sortedBy { it.desiredY }
+        fun drawBorderlessOuterLabels(list: List<PosterOuterLabel>, isRight: Boolean) {
+            if (list.isEmpty()) return
+            val sorted = list.sortedBy { it.desiredY }
             val resolvedYs = resolveCalloutYPositions(
                 desiredYs = sorted.map { it.desiredY },
-                minGap = pillHeight + 12f,
-                minY = chartTop + pillHeight / 2f + 4f,
-                maxY = chartTop + chartHeight - pillHeight / 2f - 4f
+                minGap = 76f,
+                minY = chartTop + 32f,
+                maxY = chartTop + chartHeight - 32f
             )
 
-            sorted.forEachIndexed { idx, pill ->
+            outerNamePaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
+            outerDurPaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
+
+            val textHalfH = 26f
+            val safeR = radius + 22f
+
+            sorted.forEachIndexed { idx, item ->
                 val py = resolvedYs[idx]
-                // Gently hug the outer rim without crossing over interior slice labels
-                val rawLeft = if (isRight) {
-                    val hugLeft = pill.rimX - pillHeight * 0.32f
-                    if (abs(py - cy) < radius * 0.72f) max(hugLeft, cx + radius * 0.80f) else hugLeft
-                } else {
-                    val hugRight = pill.rimX + pillHeight * 0.32f
-                    val safeRight = if (abs(py - cy) < radius * 0.72f) minOf(hugRight, cx - radius * 0.80f) else hugRight
-                    safeRight - pill.pillWidth
+                val boxTopY = py - textHalfH
+                val boxBotY = py + textHalfH
+                // Closest vertical distance from any line of the 2-line text block to pie center
+                val closestDy = when {
+                    cy < boxTopY -> boxTopY - cy
+                    cy > boxBotY -> cy - boxBotY
+                    else -> 0f
                 }
-                val pLeft = rawLeft.coerceIn(contentLeft, contentRight - pill.pillWidth)
-                val pillRect = RectF(pLeft, py - pillHeight / 2f, pLeft + pill.pillWidth, py + pillHeight / 2f)
 
-                canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, pillBgPaint)
-                canvas.drawRoundRect(pillRect, pillHeight / 2f, pillHeight / 2f, pillBorderPaint)
+                val anchorX = if (closestDy < safeR) {
+                    val edgeDx = sqrt((safeR * safeR - closestDy * closestDy).coerceAtLeast(0f))
+                    if (isRight) cx + edgeDx else cx - edgeDx
+                } else {
+                    val rimX = cx + (radius + 8f) * item.cosA
+                    if (isRight) max(rimX, cx + 10f) else minOf(rimX, cx - 10f)
+                }
 
-                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pill.slice.gradient.accentArgb }
-                val dotCx = pillRect.left + pillPadX + dotRadius
-                canvas.drawCircle(dotCx, py, dotRadius, dotPaint)
+                val availW = if (isRight) {
+                    (contentRight - anchorX).coerceAtLeast(100f)
+                } else {
+                    (anchorX - contentLeft).coerceAtLeast(100f)
+                }
+                val displayName = ellipsizeText(item.slice.name, outerNamePaint, availW)
+                val displayDur = ellipsizeText(item.slice.durationText, outerDurPaint, availW)
+                outerDurPaint.color = item.slice.gradient.accentArgb
 
-                val textX = dotCx + dotRadius + 10f
-                val textBaseline = py + 8.5f
-                canvas.drawText(pill.slice.name, textX, textBaseline, pillNamePaint)
-
-                pillDurPaint.color = pill.slice.gradient.accentArgb
-                val durX = textX + pillNamePaint.measureText(pill.slice.name) + 10f
-                canvas.drawText(pill.slice.durationText, durX, textBaseline, pillDurPaint)
+                canvas.drawText(displayName, anchorX, py - 4f, outerNamePaint)
+                canvas.drawText(displayDur, anchorX, py + 26f, outerDurPaint)
             }
         }
 
-        drawFloatingPills(rightPills, isRight = true)
-        drawFloatingPills(leftPills, isRight = false)
+        drawBorderlessOuterLabels(rightOuter, isRight = true)
+        drawBorderlessOuterLabels(leftOuter, isRight = false)
     }
 
     private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {

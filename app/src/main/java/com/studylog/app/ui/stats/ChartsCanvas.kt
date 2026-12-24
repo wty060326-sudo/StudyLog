@@ -56,10 +56,10 @@ import com.studylog.app.ui.common.SubjectBanners
 import com.studylog.app.ui.theme.LocalStudyThemeExtras
 import java.time.format.DateTimeFormatter
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 @Composable
 fun StudyBarChart(
@@ -274,14 +274,11 @@ private data class SliceGeometry(
     val midAngleDeg: Float
 )
 
-private data class FloatingSlicePill(
+private data class OuterSliceLabel(
     val slice: SliceGeometry,
-    val rimX: Float,
-    val desiredY: Float,
-    val nameLayout: androidx.compose.ui.text.TextLayoutResult,
-    val durLayout: androidx.compose.ui.text.TextLayoutResult,
-    val pillWidth: Float,
-    val isRight: Boolean
+    val cosA: Float,
+    val sinA: Float,
+    val desiredY: Float
 )
 
 @Composable
@@ -294,41 +291,31 @@ fun SubjectDonutChart(
     val emptyPieColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     val onSurface = MaterialTheme.colorScheme.onSurface
     val seamColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val pillBgColor = if (extras.isDark) {
-        Color(0xF01C233A)
-    } else {
-        Color(0xFAFFFFFF)
-    }
-    val pillBorderColor = if (extras.isDark) {
-        Color.White.copy(alpha = 0.16f)
-    } else {
-        Color(0x182A1E5C)
-    }
     val shadowTint = if (extras.isDark) Color.Black.copy(alpha = 0.42f) else Color(0x222A1E5C)
 
     val textMeasurer = rememberTextMeasurer()
     val insideNameStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 12.sp,
+        fontSize = 11.5.sp,
         fontWeight = FontWeight.Bold,
         shadow = Shadow(color = Color(0x40000000), offset = Offset(0f, 1.5f), blurRadius = 4f)
     )
     val insideDurStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 10.5.sp,
+        fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         shadow = Shadow(color = Color(0x38000000), offset = Offset(0f, 1f), blurRadius = 3f)
     )
-    val pillNameStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 10.5.sp,
+    val outerNameStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold
     )
-    val pillDurStyle = MaterialTheme.typography.labelMedium.copy(
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold
+    val outerDurStyle = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold
     )
 
     val dynamicHeight = remember(breakdown.size) {
         val maxPerSide = ((breakdown.size + 1) / 2).coerceAtLeast(3)
-        max(236, maxPerSide * 34 + 124).dp
+        max(256, maxPerSide * 38 + 138).dp
     }
 
     Box(
@@ -343,7 +330,7 @@ fun SubjectDonutChart(
                 .height(dynamicHeight)
         ) {
             val baseCenter = Offset(size.width / 2f, size.height / 2f)
-            val radius = minOf(size.width * 0.275f, size.height * 0.37f, 86.dp.toPx())
+            val radius = minOf(size.width * 0.285f, size.height * 0.34f, 86.dp.toPx())
 
             if (breakdown.isEmpty() || totalSeconds <= 0L) {
                 drawCircle(
@@ -354,17 +341,10 @@ fun SubjectDonutChart(
                 return@Canvas
             }
 
-            // Pre-classify slices to gently balance pie centerX if floating pills cluster on one side
-            val pillHeight = 24.dp.toPx()
-            val pillPadX = 7.5.dp.toPx()
-            val dotR = 2.8.dp.toPx()
-            val innerGap = 4.dp.toPx()
-            val maxPillW = (size.width * 0.44f).coerceAtLeast(98.dp.toPx())
-            val padEdge = 2.dp.toPx()
-
+            // Pre-classify slices so we gently balance pie centerX if narrow labels cluster on one side
             var previewAngle = -90f
-            var preLeftPills = 0
-            var preRightPills = 0
+            var preLeftOuter = 0
+            var preRightOuter = 0
             val preSlices = breakdown.map { item ->
                 val sweep = if (breakdown.size == 1) 360f else (item.ratio * 360f).coerceAtLeast(3.5f)
                 val midAngle = previewAngle + sweep / 2f
@@ -396,7 +376,7 @@ fun SubjectDonutChart(
                 )
                 if (insideOffset == null) {
                     val cosA = cos(midAngle * PI / 180.0).toFloat()
-                    if (cosA >= 0f) preRightPills++ else preLeftPills++
+                    if (cosA >= 0f) preRightOuter++ else preLeftOuter++
                 }
                 val slice = SliceGeometry(
                     item = item,
@@ -409,10 +389,10 @@ fun SubjectDonutChart(
                 Triple(slice, insideOffset, Pair(nameIn, durIn))
             }
 
-            // Nudge center away from the pill-heavy side so pills gently kiss the rim without crowding
+            // Gentle horizontal balance nudge when outer labels sit only on one side
             val shiftX = when {
-                preLeftPills > preRightPills -> minOf(size.width * 0.085f, 24.dp.toPx())
-                preRightPills > preLeftPills -> -minOf(size.width * 0.085f, 24.dp.toPx())
+                preLeftOuter > preRightOuter -> minOf(size.width * 0.085f, 24.dp.toPx())
+                preRightOuter > preLeftOuter -> -minOf(size.width * 0.085f, 24.dp.toPx())
                 else -> 0f
             }
             val center = Offset(baseCenter.x + shiftX, baseCenter.y)
@@ -480,9 +460,11 @@ fun SubjectDonutChart(
                 style = Stroke(width = 1.2.dp.toPx())
             )
 
-            // 4. Smart Direct Labeling: inside labels + rim-hugging frosted floating pills
-            val leftPills = mutableListOf<FloatingSlicePill>()
-            val rightPills = mutableListOf<FloatingSlicePill>()
+            // 4. Minimalist Direct Labeling (ZERO boxes, ZERO wires):
+            //    - Spacious wedges: clean white text directly INSIDE the slice
+            //    - Narrow wedges: pure borderless 2-line typography hugging the outer pie contour
+            val leftOuter = mutableListOf<OuterSliceLabel>()
+            val rightOuter = mutableListOf<OuterSliceLabel>()
 
             preSlices.forEach { (slice, insideOffset, measuredPair) ->
                 val (nameIn, durIn) = measuredPair
@@ -503,115 +485,89 @@ fun SubjectDonutChart(
                         topLeft = Offset(tx - durIn.size.width / 2f, topY + nameIn.size.height + 1.dp.toPx())
                     )
                 } else {
-                    val durStr = DurationFormatter.formatHuman(slice.item.totalSeconds)
                     val rad = slice.midAngleDeg * PI / 180.0
                     val cosA = cos(rad).toFloat()
                     val sinA = sin(rad).toFloat()
-                    val isRight = cosA >= 0f
-                    val rimX = center.x + radius * cosA
-                    val desiredY = center.y + (radius + pillHeight * 0.25f) * sinA
-
-                    val nameOut = textMeasurer.measure(
-                        text = slice.item.subjectName,
-                        style = pillNameStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(maxWidth = (maxPillW * 0.50f).toInt().coerceAtLeast(36))
-                    )
-                    val durOut = textMeasurer.measure(
-                        text = durStr,
-                        style = pillDurStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(maxWidth = (maxPillW * 0.50f).toInt().coerceAtLeast(36))
-                    )
-                    val pillW = (pillPadX + dotR * 2f + innerGap + nameOut.size.width + innerGap + durOut.size.width + pillPadX)
-                        .coerceAtMost(maxPillW)
-
-                    val pill = FloatingSlicePill(
-                        slice = slice,
-                        rimX = rimX,
-                        desiredY = desiredY,
-                        nameLayout = nameOut,
-                        durLayout = durOut,
-                        pillWidth = pillW,
-                        isRight = isRight
-                    )
-                    if (isRight) rightPills += pill else leftPills += pill
+                    val desiredY = center.y + (radius + 23.dp.toPx()) * sinA
+                    val outer = OuterSliceLabel(slice, cosA, sinA, desiredY)
+                    if (cosA >= 0f) rightOuter += outer else leftOuter += outer
                 }
             }
 
-            fun drawFloatingPills(pills: List<FloatingSlicePill>, isRight: Boolean) {
-                if (pills.isEmpty()) return
-                val sorted = pills.sortedBy { it.desiredY }
+            val padEdge = 4.dp.toPx()
+            val safeR = radius + 12.dp.toPx()
+
+            fun drawBorderlessOuterLabels(list: List<OuterSliceLabel>, isRight: Boolean) {
+                if (list.isEmpty()) return
+                val sorted = list.sortedBy { it.desiredY }
                 val resolvedYs = resolveCalloutYPositions(
                     desiredYs = sorted.map { it.desiredY },
-                    minGap = pillHeight + 7.dp.toPx(),
-                    minY = pillHeight / 2f + 4.dp.toPx(),
-                    maxY = (size.height - pillHeight / 2f - 4.dp.toPx()).coerceAtLeast(pillHeight)
+                    minGap = 38.dp.toPx(),
+                    minY = 18.dp.toPx(),
+                    maxY = (size.height - 18.dp.toPx()).coerceAtLeast(20.dp.toPx())
                 )
 
-                sorted.forEachIndexed { idx, pill ->
+                val textHalfH = 15.dp.toPx()
+
+                sorted.forEachIndexed { idx, item ->
                     val py = resolvedYs[idx]
-                    val rawLeft = if (isRight) {
-                        val hugLeft = pill.rimX - pillHeight * 0.22f
-                        if (abs(py - center.y) < radius * 0.78f) max(hugLeft, center.x + radius * 0.84f) else hugLeft
-                    } else {
-                        val hugRight = pill.rimX + pillHeight * 0.22f
-                        val safeRight = if (abs(py - center.y) < radius * 0.78f) minOf(hugRight, center.x - radius * 0.84f) else hugRight
-                        safeRight - pill.pillWidth
+                    val boxTopY = py - textHalfH
+                    val boxBotY = py + textHalfH
+                    val closestDy = when {
+                        center.y < boxTopY -> boxTopY - center.y
+                        center.y > boxBotY -> center.y - boxBotY
+                        else -> 0f
                     }
-                    val pLeft = rawLeft.coerceIn(padEdge, (size.width - padEdge - pill.pillWidth).coerceAtLeast(padEdge))
-                    val pTop = py - pillHeight / 2f
-                    val cornerR = CornerRadius(pillHeight / 2f, pillHeight / 2f)
 
-                    // Subtle pill shadow
-                    drawRoundRect(
-                        color = shadowTint.copy(alpha = if (extras.isDark) 0.45f else 0.16f),
-                        topLeft = Offset(pLeft, pTop + 2.dp.toPx()),
-                        size = Size(pill.pillWidth, pillHeight),
-                        cornerRadius = cornerR
-                    )
-                    // Frosted pill body + hairline border
-                    drawRoundRect(
-                        color = pillBgColor,
-                        topLeft = Offset(pLeft, pTop),
-                        size = Size(pill.pillWidth, pillHeight),
-                        cornerRadius = cornerR
-                    )
-                    drawRoundRect(
-                        color = pillBorderColor,
-                        topLeft = Offset(pLeft, pTop),
-                        size = Size(pill.pillWidth, pillHeight),
-                        cornerRadius = cornerR,
-                        style = Stroke(width = 0.9.dp.toPx())
-                    )
+                    val anchorX = if (closestDy < safeR) {
+                        val edgeDx = sqrt((safeR * safeR - closestDy * closestDy).coerceAtLeast(0f))
+                        if (isRight) center.x + edgeDx else center.x - edgeDx
+                    } else {
+                        val rimX = center.x + (radius + 6.dp.toPx()) * item.cosA
+                        if (isRight) max(rimX, center.x + 6.dp.toPx()) else minOf(rimX, center.x - 6.dp.toPx())
+                    }
 
-                    val accentColor = Color(pill.slice.gradient.accentArgb)
-                    val dotCx = pLeft + pillPadX + dotR
-                    drawCircle(
-                        color = accentColor,
-                        radius = dotR,
-                        center = Offset(dotCx, py)
+                    val availW = if (isRight) {
+                        (size.width - padEdge - anchorX).toInt().coerceAtLeast(48)
+                    } else {
+                        (anchorX - padEdge).toInt().coerceAtLeast(48)
+                    }
+
+                    val nameOut = textMeasurer.measure(
+                        text = item.slice.item.subjectName,
+                        style = outerNameStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = availW)
+                    )
+                    val durOut = textMeasurer.measure(
+                        text = DurationFormatter.formatHuman(item.slice.item.totalSeconds),
+                        style = outerDurStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        constraints = Constraints(maxWidth = availW)
                     )
 
-                    val nameX = dotCx + dotR + innerGap
+                    val totalH = nameOut.size.height + 1.dp.toPx() + durOut.size.height
+                    val topY = py - totalH / 2f
+                    val nameX = if (isRight) anchorX else (anchorX - nameOut.size.width).coerceAtLeast(padEdge)
+                    val durX = if (isRight) anchorX else (anchorX - durOut.size.width).coerceAtLeast(padEdge)
+
                     drawText(
-                        textLayoutResult = pill.nameLayout,
+                        textLayoutResult = nameOut,
                         color = onSurface,
-                        topLeft = Offset(nameX, py - pill.nameLayout.size.height / 2f)
+                        topLeft = Offset(nameX, topY)
                     )
-                    val durX = nameX + pill.nameLayout.size.width + innerGap
                     drawText(
-                        textLayoutResult = pill.durLayout,
-                        color = accentColor,
-                        topLeft = Offset(durX, py - pill.durLayout.size.height / 2f)
+                        textLayoutResult = durOut,
+                        color = Color(item.slice.gradient.endArgb),
+                        topLeft = Offset(durX, topY + nameOut.size.height + 1.dp.toPx())
                     )
                 }
             }
 
-            drawFloatingPills(rightPills, isRight = true)
-            drawFloatingPills(leftPills, isRight = false)
+            drawBorderlessOuterLabels(rightOuter, isRight = true)
+            drawBorderlessOuterLabels(leftOuter, isRight = false)
         }
     }
 }
