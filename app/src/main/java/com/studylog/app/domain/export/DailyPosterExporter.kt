@@ -357,8 +357,14 @@ object DailyPosterExporter {
                     5f, 5f, stripPaint
                 )
 
-                val startStr = Instant.ofEpochMilli(item.session.startTimeMillis).atZone(zone).format(timeFmt)
-                val endStr = Instant.ofEpochMilli(item.session.endTimeMillis).atZone(zone).format(timeFmt)
+                val startZdt = Instant.ofEpochMilli(item.session.startTimeMillis).atZone(zone)
+                val endZdt = Instant.ofEpochMilli(item.session.endTimeMillis).atZone(zone)
+                val startStr = startZdt.format(timeFmt)
+                val endStr = if (endZdt.toLocalDate().isAfter(startZdt.toLocalDate())) {
+                    "次日${endZdt.format(timeFmt)}"
+                } else {
+                    endZdt.format(timeFmt)
+                }
                 val modeStr = when (item.session.mode) {
                     SessionMode.STOPWATCH -> "正计时"
                     SessionMode.POMODORO -> "番茄钟"

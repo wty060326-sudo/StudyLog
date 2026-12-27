@@ -398,8 +398,14 @@ private fun SessionTimelineCard(
 ) {
     val zone = ZoneId.systemDefault()
     val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
-    val startStr = Instant.ofEpochMilli(item.session.startTimeMillis).atZone(zone).format(timeFmt)
-    val endStr = Instant.ofEpochMilli(item.session.endTimeMillis).atZone(zone).format(timeFmt)
+    val startZdt = Instant.ofEpochMilli(item.session.startTimeMillis).atZone(zone)
+    val endZdt = Instant.ofEpochMilli(item.session.endTimeMillis).atZone(zone)
+    val startStr = startZdt.format(timeFmt)
+    val endStr = if (endZdt.toLocalDate().isAfter(startZdt.toLocalDate())) {
+        "次日${endZdt.format(timeFmt)}"
+    } else {
+        endZdt.format(timeFmt)
+    }
     val subjectColor = Color(SubjectBanners.accentForKey(item.subject.iconKey, item.subject.colorArgb, item.subject.id))
     val modeLabel = when (item.session.mode) {
         SessionMode.STOPWATCH -> "正计时"
