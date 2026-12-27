@@ -583,6 +583,48 @@ fun StatsDonutOnlyPreview() {
     }
 }
 
+@Preview(showBackground = true, name = "Stats - Skewed 91-8-1 Pie")
+@Composable
+fun StatsSkewedThreeSlicePreview() {
+    StudyLogTheme(config = ThemeConfig(preset = ThemePreset.LAVENDER_STAR, wallpaperType = WallpaperType.LAVENDER_DREAM)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            WallpaperBackdrop()
+            Column(modifier = Modifier.padding(18.dp)) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 18.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "科目时间占比",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "总计 46小时45分",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SubjectDonutChart(
+                            breakdown = listOf(
+                                SubjectBreakdownItem(1, "数学", 0xFF0284C7, "banner_art_wave", 153240L, 18, 0.9105f),
+                                SubjectBreakdownItem(2, "英语", 0xFFD9534F, "banner_art_fuji", 12900L, 5, 0.0766f),
+                                SubjectBreakdownItem(3, "期末复习", 0xFF06B6D4, "banner_nature_lake", 2100L, 1, 0.0125f)
+                            ),
+                            totalSeconds = 168240L
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true, name = "Stats - Day 24h (No 23时)")
 @Composable
 fun StatsDayPreview() {

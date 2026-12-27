@@ -51,4 +51,26 @@ class PieChartStyleTest {
         assertTrue("End color must be opaque", (grad.endArgb ushr 24) == 0xFF)
         assertTrue("Gradient stops should differ for soft luminance", grad.startArgb != grad.endArgb)
     }
+
+    @Test
+    fun `balancedStartAngle splits small slices symmetrically across 12 o clock`() {
+        // User's real-world 91.1% / 7.7% / 1.2% distribution
+        val s0 = 0.911f * 360f
+        val s1 = 0.077f * 360f
+        val s2 = 0.012f * 360f
+        val start0 = PieChartStyle.balancedStartAngle(s0, 3)
+        val mid0 = start0 + s0 / 2f
+        val mid1 = start0 + s0 + s1 / 2f
+        val mid2 = start0 + s0 + s1 + s2 / 2f
+
+        // Largest slice centered squarely at 6 o'clock (90 deg)
+        assertTrue(kotlin.math.abs(mid0 - 90f) < 0.01f)
+        // Small slice 1 lands on left of 12 o'clock (< 270), slice 2 lands on right (> 270)
+        assertTrue("Slice 1 should be left of 12 o'clock: $mid1", mid1 < 270f)
+        assertTrue("Slice 2 should be right of 12 o'clock: $mid2", mid2 > 270f)
+
+        assertTrue(PieChartStyle.formatPercent(0.911f) == "91.1%")
+        assertTrue(PieChartStyle.formatPercent(0.012f) == "1.2%")
+        assertTrue(PieChartStyle.formatPercent(1f) == "100%")
+    }
 }

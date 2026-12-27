@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -280,6 +283,7 @@ private data class OuterSliceLabel(
     val desiredY: Float
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SubjectDonutChart(
     breakdown: List<SubjectBreakdownItem>,
@@ -289,6 +293,7 @@ fun SubjectDonutChart(
     val extras = LocalStudyThemeExtras.current
     val emptyPieColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     val seamColor = MaterialTheme.colorScheme.surfaceContainerLow
     val shadowTint = if (extras.isDark) Color.Black.copy(alpha = 0.42f) else Color(0x222A1E5C)
 
@@ -303,224 +308,302 @@ fun SubjectDonutChart(
     )
 
     val dynamicHeight = remember(breakdown.size) {
-        val maxPerSide = ((breakdown.size + 1) / 2).coerceAtLeast(3)
-        max(248, maxPerSide * 44 + 86).dp
+        val sideSlots = ((breakdown.size) / 2).coerceAtLeast(2)
+        max(248, sideSlots * 42 + 128).dp
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(dynamicHeight),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(dynamicHeight)
+                .height(dynamicHeight),
+            contentAlignment = Alignment.Center
         ) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = minOf(size.width * 0.235f, size.height * 0.31f, 74.dp.toPx())
-            val arcTopLeft = Offset(center.x - radius, center.y - radius)
-            val arcSize = Size(radius * 2f, radius * 2f)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dynamicHeight)
+            ) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val radius = minOf(size.width * 0.235f, size.height * 0.285f, 74.dp.toPx())
+                val arcTopLeft = Offset(center.x - radius, center.y - radius)
+                val arcSize = Size(radius * 2f, radius * 2f)
 
-            if (breakdown.isEmpty() || totalSeconds <= 0L) {
-                drawCircle(
-                    color = emptyPieColor,
-                    radius = radius,
-                    center = center
-                )
-                return@Canvas
-            }
-
-            // 1. Soft floating radial ambient shadow beneath the solid pie
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(shadowTint, Color.Transparent),
-                    center = Offset(center.x, center.y + 6.dp.toPx()),
-                    radius = radius * 1.15f
-                ),
-                radius = radius * 1.15f,
-                center = Offset(center.x, center.y + 6.dp.toPx())
-            )
-
-            // 2. Solid luminous 2-stop gradient wedges
-            var cursorAngle = -90f
-            val slices = breakdown.map { item ->
-                val sweep = if (breakdown.size == 1) 360f else (item.ratio * 360f).coerceAtLeast(3.5f)
-                val midAngle = cursorAngle + sweep / 2f
-                val rawAccent = SubjectBanners.accentForKey(item.iconKey, item.colorArgb, item.subjectId)
-                val grad = PieChartStyle.sliceGradient(rawAccent)
-
-                val rad = midAngle * PI / 180.0
-                val startOffset = Offset(
-                    center.x - radius * 0.25f * cos(rad).toFloat(),
-                    center.y - radius * 0.25f * sin(rad).toFloat()
-                )
-                val endOffset = Offset(
-                    center.x + radius * cos(rad).toFloat(),
-                    center.y + radius * sin(rad).toFloat()
-                )
-
-                drawArc(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color(grad.startArgb), Color(grad.endArgb)),
-                        start = startOffset,
-                        end = endOffset
-                    ),
-                    startAngle = cursorAngle,
-                    sweepAngle = sweep,
-                    useCenter = true,
-                    topLeft = arcTopLeft,
-                    size = arcSize
-                )
-
-                val slice = SliceGeometry(
-                    item = item,
-                    gradient = grad,
-                    startAngle = cursorAngle,
-                    sweepAngle = sweep,
-                    midAngleDeg = midAngle
-                )
-                cursorAngle += sweep
-                slice
-            }
-
-            // 3. Crisp radial seams + subtle outer satin highlight
-            if (slices.size > 1) {
-                val seamPx = 2.2.dp.toPx()
-                slices.forEach { slice ->
-                    val rad = slice.startAngle * PI / 180.0
-                    drawLine(
-                        color = seamColor,
-                        start = center,
-                        end = Offset(
-                            center.x + (radius + 1.dp.toPx()) * cos(rad).toFloat(),
-                            center.y + (radius + 1.dp.toPx()) * sin(rad).toFloat()
-                        ),
-                        strokeWidth = seamPx,
-                        cap = StrokeCap.Round
+                if (breakdown.isEmpty() || totalSeconds <= 0L) {
+                    drawCircle(
+                        color = emptyPieColor,
+                        radius = radius,
+                        center = center
                     )
+                    return@Canvas
                 }
-            }
-            drawCircle(
-                color = Color.White.copy(alpha = if (extras.isDark) 0.18f else 0.35f),
-                radius = radius - 0.75.dp.toPx(),
-                center = center,
-                style = Stroke(width = 1.2.dp.toPx())
-            )
 
-            // 4. Unified All-Outside Minimalist Typography around the pie's curved silhouette
-            val padEdge = 4.dp.toPx()
-            if (slices.size == 1) {
-                val only = slices.first()
-                val nameOut = textMeasurer.measure(
-                    text = only.item.subjectName,
-                    style = outerNameStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    constraints = Constraints(maxWidth = (size.width - padEdge * 2).toInt().coerceAtLeast(60))
-                )
-                val durOut = textMeasurer.measure(
-                    text = DurationFormatter.formatHuman(only.item.totalSeconds),
-                    style = outerDurStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    constraints = Constraints(maxWidth = (size.width - padEdge * 2).toInt().coerceAtLeast(60))
-                )
-                val topY = center.y + radius + 10.dp.toPx()
-                drawText(nameOut, color = onSurface, topLeft = Offset(center.x - nameOut.size.width / 2f, topY))
-                drawText(
-                    durOut,
-                    color = Color(if (extras.isDark) only.gradient.endArgb else only.gradient.accentArgb),
-                    topLeft = Offset(center.x - durOut.size.width / 2f, topY + nameOut.size.height + 1.dp.toPx())
-                )
-                return@Canvas
-            }
-
-            val leftOuter = mutableListOf<OuterSliceLabel>()
-            val rightOuter = mutableListOf<OuterSliceLabel>()
-
-            slices.forEach { slice ->
-                val rad = slice.midAngleDeg * PI / 180.0
-                val cosA = cos(rad).toFloat()
-                val sinA = sin(rad).toFloat()
-                val desiredY = center.y + (radius + 22.dp.toPx()) * sinA
-                val outer = OuterSliceLabel(slice, cosA, sinA, desiredY)
-                if (cosA >= 0f) rightOuter += outer else leftOuter += outer
-            }
-
-            val safeR = radius + 12.dp.toPx()
-            val textHalfH = 15.dp.toPx()
-
-            fun drawBorderlessOuterLabels(list: List<OuterSliceLabel>, isRight: Boolean) {
-                if (list.isEmpty()) return
-                val sorted = list.sortedBy { it.desiredY }
-                val resolvedYs = resolveCalloutYPositions(
-                    desiredYs = sorted.map { it.desiredY },
-                    minGap = 38.dp.toPx(),
-                    minY = 18.dp.toPx(),
-                    maxY = (size.height - 18.dp.toPx()).coerceAtLeast(20.dp.toPx())
+                // 1. Soft floating radial ambient shadow beneath the solid pie
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(shadowTint, Color.Transparent),
+                        center = Offset(center.x, center.y + 6.dp.toPx()),
+                        radius = radius * 1.15f
+                    ),
+                    radius = radius * 1.15f,
+                    center = Offset(center.x, center.y + 6.dp.toPx())
                 )
 
-                sorted.forEachIndexed { idx, item ->
-                    val py = resolvedYs[idx]
-                    val boxTopY = py - textHalfH
-                    val boxBotY = py + textHalfH
-                    val closestDy = when {
-                        center.y < boxTopY -> boxTopY - center.y
-                        center.y > boxBotY -> center.y - boxBotY
-                        else -> 0f
+                // 2. Solid luminous 2-stop gradient wedges
+                //    Center the largest slice symmetrically at 6 o'clock (90 deg) so smaller slices
+                //    naturally fan across left & right of 12 o'clock without ever piling up or misaligning.
+                val rawSweeps = breakdown.map { item ->
+                    if (breakdown.size == 1) 360f else (item.ratio * 360f).coerceAtLeast(3.5f)
+                }
+                val sweepScale = if (breakdown.size > 1) 360f / rawSweeps.sum() else 1f
+                val normalizedSweeps = rawSweeps.map { it * sweepScale }
+
+                var cursorAngle = PieChartStyle.balancedStartAngle(normalizedSweeps.first(), breakdown.size)
+                val slices = breakdown.mapIndexed { idx, item ->
+                    val sweep = normalizedSweeps[idx]
+                    val midAngle = cursorAngle + sweep / 2f
+                    val rawAccent = SubjectBanners.accentForKey(item.iconKey, item.colorArgb, item.subjectId)
+                    val grad = PieChartStyle.sliceGradient(rawAccent)
+
+                    val rad = midAngle * PI / 180.0
+                    val startOffset = Offset(
+                        center.x - radius * 0.25f * cos(rad).toFloat(),
+                        center.y - radius * 0.25f * sin(rad).toFloat()
+                    )
+                    val endOffset = Offset(
+                        center.x + radius * cos(rad).toFloat(),
+                        center.y + radius * sin(rad).toFloat()
+                    )
+
+                    drawArc(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(grad.startArgb), Color(grad.endArgb)),
+                            start = startOffset,
+                            end = endOffset
+                        ),
+                        startAngle = cursorAngle,
+                        sweepAngle = sweep,
+                        useCenter = true,
+                        topLeft = arcTopLeft,
+                        size = arcSize
+                    )
+
+                    val slice = SliceGeometry(
+                        item = item,
+                        gradient = grad,
+                        startAngle = cursorAngle,
+                        sweepAngle = sweep,
+                        midAngleDeg = midAngle
+                    )
+                    cursorAngle += sweep
+                    slice
+                }
+
+                // 3. Crisp radial seams + subtle outer satin highlight
+                if (slices.size > 1) {
+                    val seamPx = 2.2.dp.toPx()
+                    slices.forEach { slice ->
+                        val rad = slice.startAngle * PI / 180.0
+                        drawLine(
+                            color = seamColor,
+                            start = center,
+                            end = Offset(
+                                center.x + (radius + 1.dp.toPx()) * cos(rad).toFloat(),
+                                center.y + (radius + 1.dp.toPx()) * sin(rad).toFloat()
+                            ),
+                            strokeWidth = seamPx,
+                            cap = StrokeCap.Round
+                        )
                     }
+                }
+                drawCircle(
+                    color = Color.White.copy(alpha = if (extras.isDark) 0.18f else 0.35f),
+                    radius = radius - 0.75.dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
 
-                    val anchorX = if (closestDy < safeR) {
-                        val edgeDx = sqrt((safeR * safeR - closestDy * closestDy).coerceAtLeast(0f))
-                        if (isRight) center.x + edgeDx else center.x - edgeDx
-                    } else {
-                        val rimX = center.x + (radius + 6.dp.toPx()) * item.cosA
-                        if (isRight) max(rimX, center.x + 6.dp.toPx()) else minOf(rimX, center.x - 6.dp.toPx())
-                    }
+                // 4. Unified All-Outside Minimalist Typography aligned strictly with each slice's sector
+                val padEdge = 4.dp.toPx()
+                val textHalfH = 15.dp.toPx()
 
-                    val availW = if (isRight) {
-                        (size.width - padEdge - anchorX).toInt().coerceAtLeast(48)
-                    } else {
-                        (anchorX - padEdge).toInt().coerceAtLeast(48)
-                    }
-
+                fun drawCenteredSliceLabel(slice: SliceGeometry, cxPos: Float, centerYPos: Float) {
+                    val maxW = (size.width - padEdge * 2).toInt().coerceAtLeast(60)
                     val nameOut = textMeasurer.measure(
-                        text = item.slice.item.subjectName,
+                        text = slice.item.subjectName,
                         style = outerNameStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(maxWidth = availW)
+                        constraints = Constraints(maxWidth = maxW)
                     )
                     val durOut = textMeasurer.measure(
-                        text = DurationFormatter.formatHuman(item.slice.item.totalSeconds),
+                        text = DurationFormatter.formatHuman(slice.item.totalSeconds),
                         style = outerDurStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        constraints = Constraints(maxWidth = availW)
+                        constraints = Constraints(maxWidth = maxW)
                     )
-
                     val totalH = nameOut.size.height + 1.dp.toPx() + durOut.size.height
-                    val topY = py - totalH / 2f
-                    val nameX = if (isRight) anchorX else (anchorX - nameOut.size.width).coerceAtLeast(padEdge)
-                    val durX = if (isRight) anchorX else (anchorX - durOut.size.width).coerceAtLeast(padEdge)
-
+                    val topY = centerYPos - totalH / 2f
+                    val nameX = (cxPos - nameOut.size.width / 2f).coerceIn(padEdge, (size.width - padEdge - nameOut.size.width).coerceAtLeast(padEdge))
+                    val durX = (cxPos - durOut.size.width / 2f).coerceIn(padEdge, (size.width - padEdge - durOut.size.width).coerceAtLeast(padEdge))
+                    drawText(nameOut, color = onSurface, topLeft = Offset(nameX, topY))
                     drawText(
-                        textLayoutResult = nameOut,
-                        color = onSurface,
-                        topLeft = Offset(nameX, topY)
-                    )
-                    drawText(
-                        textLayoutResult = durOut,
-                        color = Color(if (extras.isDark) item.slice.gradient.endArgb else item.slice.gradient.accentArgb),
+                        durOut,
+                        color = Color(if (extras.isDark) slice.gradient.endArgb else slice.gradient.accentArgb),
                         topLeft = Offset(durX, topY + nameOut.size.height + 1.dp.toPx())
                     )
                 }
-            }
 
-            drawBorderlessOuterLabels(rightOuter, isRight = true)
-            drawBorderlessOuterLabels(leftOuter, isRight = false)
+                // Slice 0 is ALWAYS centered squarely at bottom (6 o'clock) -> draw cleanly centered below the pie
+                val bottomSlice = slices.first()
+                drawCenteredSliceLabel(
+                    slice = bottomSlice,
+                    cxPos = center.x,
+                    centerYPos = (center.y + radius + 12.dp.toPx() + textHalfH).coerceAtMost(size.height - textHalfH - 2.dp.toPx())
+                )
+
+                val remainingSlices = slices.drop(1)
+                if (remainingSlices.isEmpty()) return@Canvas
+
+                // If only 1 other slice (2-subject pie), it sits squarely at 12 o'clock -> centered directly above
+                if (remainingSlices.size == 1) {
+                    drawCenteredSliceLabel(
+                        slice = remainingSlices.first(),
+                        cxPos = center.x,
+                        centerYPos = (center.y - radius - 12.dp.toPx() - textHalfH).coerceAtLeast(textHalfH + 2.dp.toPx())
+                    )
+                    return@Canvas
+                }
+
+                val leftOuter = mutableListOf<OuterSliceLabel>()
+                val rightOuter = mutableListOf<OuterSliceLabel>()
+
+                remainingSlices.forEach { slice ->
+                    val rad = slice.midAngleDeg * PI / 180.0
+                    val cosA = cos(rad).toFloat()
+                    val sinA = sin(rad).toFloat()
+                    val desiredY = center.y + (radius + 11.dp.toPx() + textHalfH) * sinA
+                    val outer = OuterSliceLabel(slice, cosA, sinA, desiredY)
+                    if (cosA >= 0f) rightOuter += outer else leftOuter += outer
+                }
+
+                val safeR = radius + 12.dp.toPx()
+                val topBound = textHalfH + 3.dp.toPx()
+                val bottomBound = (center.y + radius + 4.dp.toPx()).coerceAtMost(size.height - textHalfH - 38.dp.toPx())
+
+                fun drawBorderlessOuterLabels(list: List<OuterSliceLabel>, isRight: Boolean) {
+                    if (list.isEmpty()) return
+                    val sorted = list.sortedBy { it.desiredY }
+                    val resolvedYs = resolveCalloutYPositions(
+                        desiredYs = sorted.map { it.desiredY },
+                        minGap = 36.dp.toPx(),
+                        minY = topBound,
+                        maxY = bottomBound.coerceAtLeast(topBound + 1f)
+                    )
+
+                    sorted.forEachIndexed { idx, item ->
+                        val py = resolvedYs[idx]
+                        val boxTopY = py - textHalfH
+                        val boxBotY = py + textHalfH
+                        val closestDy = when {
+                            center.y < boxTopY -> boxTopY - center.y
+                            center.y > boxBotY -> center.y - boxBotY
+                            else -> 0f
+                        }
+
+                        val anchorX = if (closestDy < safeR) {
+                            val edgeDx = sqrt((safeR * safeR - closestDy * closestDy).coerceAtLeast(0f))
+                            if (isRight) center.x + edgeDx else center.x - edgeDx
+                        } else {
+                            // Strictly above top rim: stay tightly aligned to the slice's own top sector!
+                            val rimX = center.x + radius * item.cosA
+                            if (isRight) max(rimX, center.x + 10.dp.toPx()) else minOf(rimX, center.x - 10.dp.toPx())
+                        }
+
+                        val availW = if (isRight) {
+                            (size.width - padEdge - anchorX).toInt().coerceAtLeast(48)
+                        } else {
+                            (anchorX - padEdge).toInt().coerceAtLeast(48)
+                        }
+
+                        val nameOut = textMeasurer.measure(
+                            text = item.slice.item.subjectName,
+                            style = outerNameStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            constraints = Constraints(maxWidth = availW)
+                        )
+                        val durOut = textMeasurer.measure(
+                            text = DurationFormatter.formatHuman(item.slice.item.totalSeconds),
+                            style = outerDurStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            constraints = Constraints(maxWidth = availW)
+                        )
+
+                        val totalH = nameOut.size.height + 1.dp.toPx() + durOut.size.height
+                        val topY = py - totalH / 2f
+                        val nameX = if (isRight) anchorX else (anchorX - nameOut.size.width).coerceAtLeast(padEdge)
+                        val durX = if (isRight) anchorX else (anchorX - durOut.size.width).coerceAtLeast(padEdge)
+
+                        drawText(
+                            textLayoutResult = nameOut,
+                            color = onSurface,
+                            topLeft = Offset(nameX, topY)
+                        )
+                        drawText(
+                            textLayoutResult = durOut,
+                            color = Color(if (extras.isDark) item.slice.gradient.endArgb else item.slice.gradient.accentArgb),
+                            topLeft = Offset(durX, topY + nameOut.size.height + 1.dp.toPx())
+                        )
+                    }
+                }
+
+                drawBorderlessOuterLabels(rightOuter, isRight = true)
+                drawBorderlessOuterLabels(leftOuter, isRight = false)
+            }
+        }
+
+        // Clean compact percentage strip directly underneath the pie chart
+        if (breakdown.isNotEmpty() && totalSeconds > 0L) {
+            Spacer(modifier = Modifier.height(6.dp))
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                breakdown.forEach { item ->
+                    val rawAccent = SubjectBanners.accentForKey(item.iconKey, item.colorArgb, item.subjectId)
+                    val grad = PieChartStyle.sliceGradient(rawAccent)
+                    val dotColor = Color(if (extras.isDark) grad.endArgb else grad.accentArgb)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = item.subjectName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = PieChartStyle.formatPercent(item.ratio),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = dotColor
+                        )
+                    }
+                }
+            }
         }
     }
 }

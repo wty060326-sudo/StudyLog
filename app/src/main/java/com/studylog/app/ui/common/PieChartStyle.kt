@@ -139,6 +139,30 @@ object PieChartStyle {
         return null
     }
 
+    /**
+     * Formats a slice ratio (0..1) cleanly as a percentage string for pie chart breakdowns.
+     */
+    fun formatPercent(ratio: Float): String {
+        val pct = (ratio.coerceIn(0f, 1f) * 100f)
+        return when {
+            pct >= 99.95f -> "100%"
+            pct <= 0f -> "0%"
+            pct < 0.1f -> "<0.1%"
+            else -> String.format(java.util.Locale.US, "%.1f%%", pct)
+        }
+    }
+
+    /**
+     * Computes the starting angle (in degrees, 0 = 3 o'clock, 90 = 6 o'clock) so that
+     * the largest slice (index 0) is centered symmetrically at the bottom (6 o'clock).
+     * Consequently, smaller slices split evenly across the left and right of 12 o'clock
+     * instead of crowding into one corner and misaligning labels.
+     */
+    fun balancedStartAngle(firstSliceSweepDeg: Float, sliceCount: Int): Float {
+        if (sliceCount <= 1) return -90f
+        return 90f - firstSliceSweepDeg / 2f
+    }
+
     private fun normalizeAngle360(deg: Float): Float {
         var a = deg % 360f
         if (a < 0f) a += 360f

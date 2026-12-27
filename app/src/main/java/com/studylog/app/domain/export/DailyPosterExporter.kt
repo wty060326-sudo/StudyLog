@@ -130,9 +130,29 @@ object DailyPosterExporter {
         }
 
         val perSessionHeight = 132f
-        val maxPieSideCount = ((subjectTotals.size + 1) / 2).coerceAtLeast(2)
-        val pieChartHeight = max(416f, maxPieSideCount * 84f + 150f)
-        val breakdownHeight = if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) pieChartHeight + 66f else 0f
+        val sideSlots = (subjectTotals.size / 2).coerceAtLeast(2)
+        val pieCanvasHeight = max(416f, sideSlots * 82f + 224f)
+
+        // Pre-layout percentage rows underneath the pie chart for exact symmetrical poster height
+        val pctNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = mutedColor
+            textSize = 23f
+        }
+        val pctValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 23f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val pctStripRows = if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) {
+            layoutPosterPercentRows(subjectTotals, data.totalSeconds, contentWidth, pctNamePaint, pctValPaint)
+        } else {
+            emptyList()
+        }
+        val pctStripHeight = if (pctStripRows.isEmpty()) 0f else 18f + pctStripRows.size * 38f
+        val breakdownHeight = if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) {
+            pieCanvasHeight + pctStripHeight + 66f
+        } else {
+            0f
+        }
         val sessionsBlockHeight = if (sortedSessions.isEmpty()) 176f else sortedSessions.size * perSessionHeight + 18f
         val mainQuoteHeight = wrappedMainLines.size * (if (quote.translation != null) 40f else 48f)
         val transQuoteHeight = if (wrappedTransLines.isNotEmpty()) 6f + wrappedTransLines.size * 42f else 0f
@@ -293,7 +313,7 @@ object DailyPosterExporter {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
-        // 5. Subject Proportion Luminous Solid Pie Chart (on-slice labels + rim-hugging frosted pills)
+        // 5. Subject Proportion Luminous Solid Pie Chart + Percentage Strip underneath
         if (subjectTotals.isNotEmpty() && data.totalSeconds > 0L) {
             canvas.drawText("科目时间分布", contentLeft, y, sectionPaint)
             val chartTop = y + 18f
@@ -304,12 +324,25 @@ object DailyPosterExporter {
                 contentLeft = contentLeft,
                 contentRight = contentRight,
                 chartTop = chartTop,
-                chartHeight = pieChartHeight,
+                chartHeight = pieCanvasHeight,
                 isDarkStyle = data.isDarkStyle,
                 cardBgColor = cardBg,
                 titleColor = titleColor
             )
-            y = chartTop + pieChartHeight + 48f
+            var stripY = chartTop + pieCanvasHeight
+            if (pctStripRows.isNotEmpty()) {
+                stripY += 18f
+                drawPosterPercentRows(
+                    canvas = canvas,
+                    rows = pctStripRows,
+                    centerX = WIDTH / 2f,
+                    startY = stripY,
+                    namePaint = pctNamePaint,
+                    valPaint = pctValPaint
+                )
+                stripY += pctStripRows.size * 38f
+            }
+            y = stripY + 48f
         }
 
         // 6. Completed Study Content Timeline
@@ -481,6 +514,93 @@ object DailyPosterExporter {
         }
     }
 
+    private data class PosterPercentChip(
+        val name: String,
+        val pctText: String,
+        val accentArgb: Int,
+        val nameW: Float,
+        val pctW: Float,
+        val totalW: Float
+    )
+
+    private fun layoutPosterPercentRows(
+        subjectTotals: List<Triple<String, Int, Long>>,
+        totalSeconds: Long,
+        maxRowWidth: Float,
+        namePaint: Paint,
+        valPaint: Paint
+    ): List<List<PosterPercentChip>> {
+        val dotDiameter = 14f
+        val dotGap = 9f
+        val valGap = 7f
+        val itemGap = 28f
+
+        val chips = subjectTotals.map { (name, rawColorInt, secs) ->
+            val ratio = (secs.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+            val grad = PieChartStyle.sliceGradient(rawColorInt.toLong() and 0xFFFFFFFFL)
+            val pctText = PieChartStyle.formatPercent(ratio)
+            val nameW = namePaint.measureText(name)
+            val pctW = valPaint.measureText(pctText)
+            PosterPercentChip(
+                name = name,
+                pctText = pctText,
+                accentArgb = grad.accentArgb,
+                nameW = nameW,
+                pctW = pctW,
+                totalW = dotDiameter + dotGap + nameW + valGap + pctW
+            )
+        }
+
+        val rows = mutableListOf<MutableList<PosterPercentChip>>()
+        var currentRow = mutableListOf<PosterPercentChip>()
+        var currentW = 0f
+
+        chips.forEach { chip ->
+            val addedW = if (currentRow.isEmpty()) chip.totalW else itemGap + chip.totalW
+            if (currentRow.isNotEmpty() && currentW + addedW > maxRowWidth) {
+                rows += currentRow
+                currentRow = mutableListOf(chip)
+                currentW = chip.totalW
+            } else {
+                currentRow += chip
+                currentW += addedW
+            }
+        }
+        if (currentRow.isNotEmpty()) rows += currentRow
+        return rows
+    }
+
+    private fun drawPosterPercentRows(
+        canvas: Canvas,
+        rows: List<List<PosterPercentChip>>,
+        centerX: Float,
+        startY: Float,
+        namePaint: Paint,
+        valPaint: Paint
+    ) {
+        val dotRadius = 7f
+        val dotGap = 9f
+        val valGap = 7f
+        val itemGap = 28f
+        var rowY = startY + 24f
+
+        rows.forEach { row ->
+            val rowW = row.sumOf { it.totalW.toDouble() }.toFloat() + itemGap * (row.size - 1).coerceAtLeast(0)
+            var cursorX = centerX - rowW / 2f
+            row.forEach { chip ->
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = chip.accentArgb }
+                canvas.drawCircle(cursorX + dotRadius, rowY - 8f, dotRadius, dotPaint)
+                cursorX += dotRadius * 2f + dotGap
+                canvas.drawText(chip.name, cursorX, rowY, namePaint)
+                cursorX += chip.nameW + valGap
+                valPaint.color = chip.accentArgb
+                canvas.drawText(chip.pctText, cursorX, rowY, valPaint)
+                cursorX += chip.pctW + itemGap
+            }
+            rowY += 38f
+        }
+    }
+
     private data class PosterPieSlice(
         val name: String,
         val durationText: String,
@@ -511,7 +631,7 @@ object DailyPosterExporter {
     ) {
         val cx = (contentLeft + contentRight) / 2f
         val cy = chartTop + chartHeight / 2f
-        val radius = 136f
+        val radius = 132f
         val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
 
         // 1. Soft floating elevation shadow behind the pie circle
@@ -522,12 +642,19 @@ object DailyPosterExporter {
         canvas.drawCircle(cx, cy, radius - 3f, shadowPaint)
 
         // 2. Draw solid luminous 2-stop gradient wedges
-        var cursorAngle = -90f
+        //    Center largest slice at 6 o'clock (90 deg) so smaller slices fan cleanly across 12 o'clock
+        val rawSweeps = subjectTotals.map { (_, _, secs) ->
+            val ratio = (secs.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
+            if (subjectTotals.size == 1) 360f else (ratio * 360f).coerceAtLeast(3.5f)
+        }
+        val sweepScale = if (subjectTotals.size > 1) 360f / rawSweeps.sum() else 1f
+        val normalizedSweeps = rawSweeps.map { it * sweepScale }
+
+        var cursorAngle = PieChartStyle.balancedStartAngle(normalizedSweeps.first(), subjectTotals.size)
         val slices = mutableListOf<PosterPieSlice>()
 
-        subjectTotals.forEach { (name, rawColorInt, secs) ->
-            val ratio = (secs.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f)
-            val sweep = if (subjectTotals.size == 1) 360f else (ratio * 360f).coerceAtLeast(3.5f)
+        subjectTotals.forEachIndexed { idx, (name, rawColorInt, secs) ->
+            val sweep = normalizedSweeps[idx]
             val midAngle = cursorAngle + sweep / 2f
             val grad = PieChartStyle.sliceGradient(rawColorInt.toLong() and 0xFFFFFFFFL)
 
@@ -580,8 +707,7 @@ object DailyPosterExporter {
         }
         canvas.drawCircle(cx, cy, radius - 1.5f, rimHighlightPaint)
 
-        // 4. Unified All-Outside Minimalist Typography (100% consistent: every slice labeled cleanly
-        //    outside the pie along its curved silhouette — ZERO mixed inside/outside, ZERO boxes/wires)
+        // 4. Unified All-Outside Minimalist Typography strictly aligned with each slice's sector
         val outerNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = titleColor
             textSize = 27f
@@ -591,46 +717,61 @@ object DailyPosterExporter {
             textSize = 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
+        val textHalfH = 26f
 
-        if (slices.size == 1) {
-            // Single subject: crisp centered label directly beneath the pie
-            val only = slices.first()
+        fun drawCenteredSliceLabel(slice: PosterPieSlice, centerXPos: Float, centerYPos: Float) {
             outerNamePaint.textAlign = Paint.Align.CENTER
             outerDurPaint.textAlign = Paint.Align.CENTER
-            outerDurPaint.color = only.gradient.accentArgb
-            val labelY = cy + radius + 42f
-            canvas.drawText(ellipsizeText(only.name, outerNamePaint, contentRight - contentLeft), cx, labelY, outerNamePaint)
-            canvas.drawText(only.durationText, cx, labelY + 30f, outerDurPaint)
+            outerDurPaint.color = slice.gradient.accentArgb
+            canvas.drawText(
+                ellipsizeText(slice.name, outerNamePaint, contentRight - contentLeft),
+                centerXPos,
+                centerYPos - 4f,
+                outerNamePaint
+            )
+            canvas.drawText(slice.durationText, centerXPos, centerYPos + 26f, outerDurPaint)
+        }
+
+        // Slice 0 is ALWAYS centered at 6 o'clock -> draw centered directly beneath the pie
+        drawCenteredSliceLabel(slices.first(), cx, cy + radius + 44f)
+
+        val remainingSlices = slices.drop(1)
+        if (remainingSlices.isEmpty()) return
+
+        // 2-subject pie: slice 1 sits squarely at 12 o'clock -> draw centered directly above
+        if (remainingSlices.size == 1) {
+            drawCenteredSliceLabel(remainingSlices.first(), cx, cy - radius - 42f)
             return
         }
 
         val leftOuter = mutableListOf<PosterOuterLabel>()
         val rightOuter = mutableListOf<PosterOuterLabel>()
 
-        slices.forEach { slice ->
+        remainingSlices.forEach { slice ->
             val rad = slice.midAngleDeg * PI / 180.0
             val cosA = cos(rad).toFloat()
             val sinA = sin(rad).toFloat()
-            val desiredY = cy + (radius + 42f) * sinA
+            val desiredY = cy + (radius + 44f) * sinA
             val item = PosterOuterLabel(slice, cosA, sinA, desiredY)
             if (cosA >= 0f) rightOuter += item else leftOuter += item
         }
+
+        val safeR = radius + 22f
+        val topBound = chartTop + 30f
+        val bottomBound = (cy + radius + 8f).coerceAtMost(chartTop + chartHeight - 86f)
 
         fun drawBorderlessOuterLabels(list: List<PosterOuterLabel>, isRight: Boolean) {
             if (list.isEmpty()) return
             val sorted = list.sortedBy { it.desiredY }
             val resolvedYs = resolveCalloutYPositions(
                 desiredYs = sorted.map { it.desiredY },
-                minGap = 78f,
-                minY = chartTop + 32f,
-                maxY = chartTop + chartHeight - 32f
+                minGap = 74f,
+                minY = topBound,
+                maxY = bottomBound.coerceAtLeast(topBound + 1f)
             )
 
             outerNamePaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
             outerDurPaint.textAlign = if (isRight) Paint.Align.LEFT else Paint.Align.RIGHT
-
-            val textHalfH = 26f
-            val safeR = radius + 22f
 
             sorted.forEachIndexed { idx, item ->
                 val py = resolvedYs[idx]
@@ -646,8 +787,8 @@ object DailyPosterExporter {
                     val edgeDx = sqrt((safeR * safeR - closestDy * closestDy).coerceAtLeast(0f))
                     if (isRight) cx + edgeDx else cx - edgeDx
                 } else {
-                    val rimX = cx + (radius + 8f) * item.cosA
-                    if (isRight) max(rimX, cx + 10f) else minOf(rimX, cx - 10f)
+                    val rimX = cx + radius * item.cosA
+                    if (isRight) max(rimX, cx + 18f) else minOf(rimX, cx - 18f)
                 }
 
                 val availW = if (isRight) {
